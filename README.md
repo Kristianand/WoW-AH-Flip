@@ -42,21 +42,37 @@ Useful options (`python -m wowah scan --help` lists them all):
 | `--min-sold` | 1 | with history: skip items selling fewer units per day |
 | `--max-days` | 3 | with history: buy at most this many days' worth of sales |
 
-## Price history
+## Price database
 
-The **Collect prices** workflow (`.github/workflows/collect.yml`) runs every hour on GitHub Actions. It downloads the Horde AH, compares it with the previous hour and counts listings that disappeared while they still had LONG or VERY_LONG time left as **likely sold**. Cancelled listings look the same, so sales are estimates.
+The **Collect prices** workflow (`.github/workflows/collect.yml`) runs every hour at :15 on GitHub Actions. It downloads the Horde AH, compares it with the previous hour and counts listings that disappeared while they still had LONG or VERY_LONG time left as **likely sold**. Cancelled listings look the same, so sales are estimates.
 
-Each finished UTC day is committed as `data/history/<date>.csv.gz` (about 250 KB): per item, the average lowest price, market value, units listed, estimated units sold and average sale price. The running day is kept in the Actions cache, not in git.
+Everything goes into an SQLite database, `wowah.db.gz`, kept as an asset of the repo's **database** release, not in git:
 
-`scan` uses the last 14 days of history automatically. It:
+| Table | What |
+|---|---|
+| `snapshots` | one row per hour: listings, units, estimated sales |
+| `daily` | per item and day: average floor and market price, units listed, units sold, sale value |
+| `hourly` | per item that sold in that hour (last 3 days) |
+| `flips` | each hour's top 50 flips (last 14 days) |
+| `items` | item names |
+
+Days and report times are in Central European Time (set `WOWAH_TZ` to change). Each run also uploads the dashboard files (`dashboard.zip`) to the same release.
+
+To use the history locally:
+
+```bash
+gh release download database -p wowah.db.gz -D data --clobber && gunzip -f data/wowah.db.gz
+```
+
+`scan` then uses the last 14 days automatically. It:
 - skips items that sold fewer than 1 unit/day (`--min-sold`),
 - prices the relist at the usual sale price (capped just under the next listing),
 - buys at most 3 days' worth of sales (`--max-days`),
 - adds **Sold/day** and **Usual price** columns.
 
-Run `git pull` before scanning to get the latest days. `--no-history` ignores it.
+`--no-history` ignores it.
 
-**One-time setup:** in the repo's GitHub settings, under *Secrets and variables > Actions*, add `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET`. To start straight away, run the workflow from the *Actions* tab. Each run takes about a minute of Actions time, roughly 750 minutes a month.
+**One-time setup:** in the repo's GitHub settings, under *Secrets and variables > Actions*, add `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET`. Each run takes about a minute of Actions time, roughly 750 minutes a month.
 
 ## Auction house IDs (EU)
 
@@ -75,6 +91,8 @@ The other houses (111/114/117, 119/120/121, 123/124/125) belong to other ruleset
 - `wowah/api.py`: Blizzard API client (token, auction houses, items)
 - `wowah/market.py`: market value and flip detection
 - `wowah/items.py`: item names, cached in `data/items.json`. New Forever items that Blizzard's API has no data for are named from RankedBoost's item index.
-- `wowah/history.py`: hourly snapshots rolled up into daily history
-- `wowah/cli.py`: the `scan` and `collect` commands
+- `wowah/db.py`: the SQLite price database
+- `wowah/export.py`: dashboard files made from the database
+- `wowah/timezone.py`: local time for reports and days
+- `wowah/cli.py`: the `scan`, `collect` and `export` commands
 - `tests/`: unit tests (`python -m unittest`)

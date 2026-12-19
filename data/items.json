@@ -1,4 +1,16 @@
 {
+"1602": {
+"name": "Sickle Axe",
+"quality": "RARE"
+},
+"2117": {
+"name": "Thin Cloth Shoes",
+"quality": "COMMON"
+},
+"2324": {
+"name": "Bleach",
+"quality": "COMMON"
+},
 "2454": {
 "name": "Elixir of Minor Strength",
 "quality": "COMMON"
@@ -6,6 +18,10 @@
 "3185": {
 "name": "Acrobatic Staff",
 "quality": "UNCOMMON"
+},
+"3190": {
+"name": "Beatstick",
+"quality": "COMMON"
 },
 "3372": {
 "name": "Leaded Vial",
@@ -15,9 +31,21 @@
 "name": "Decapitating Sword",
 "quality": "UNCOMMON"
 },
+"4342": {
+"name": "Purple Dye",
+"quality": "COMMON"
+},
 "5216": {
 "name": "Umbral Wand",
 "quality": "UNCOMMON"
+},
+"5439": {
+"name": "Small Quiver",
+"quality": "COMMON"
+},
+"6807": {
+"name": "Frog Leg Stew",
+"quality": "COMMON"
 },
 "7076": {
 "name": "Essence of Earth",
@@ -26,6 +54,10 @@
 "7079": {
 "name": "Globe of Water",
 "quality": "COMMON"
+},
+"7730": {
+"name": "Cobalt Crusher",
+"quality": "RARE"
 },
 "8168": {
 "name": "Jet Black Feather",
@@ -63,6 +95,10 @@
 "name": "Black Mageweave Shoulders",
 "quality": "UNCOMMON"
 },
+"10032": {
+"name": "Stormcloth Headband",
+"quality": "UNCOMMON"
+},
 "10150": {
 "name": "Mighty Helmet",
 "quality": "UNCOMMON"
@@ -95,6 +131,22 @@
 "name": "Granite Necklace",
 "quality": "UNCOMMON"
 },
+"12209": {
+"name": "Lean Wolf Steak",
+"quality": "COMMON"
+},
+"12731": {
+"name": "Pristine Hide of the Beast",
+"quality": "EPIC"
+},
+"13000": {
+"name": "Staff of Hale Magefire",
+"quality": "RARE"
+},
+"13057": {
+"name": "Bloodpike",
+"quality": "RARE"
+},
 "13063": {
 "name": "Starfaller",
 "quality": "RARE"
@@ -105,6 +157,10 @@
 },
 "13452": {
 "name": "Elixir of the Mongoose",
+"quality": "COMMON"
+},
+"13463": {
+"name": "Dreamfoil",
 "quality": "COMMON"
 },
 "13491": {
@@ -162,6 +218,10 @@
 "18289": {
 "name": "Barbed Thorn Necklace",
 "quality": "RARE"
+},
+"18487": {
+"name": "Pattern: Mooncloth Robe",
+"quality": "COMMON"
 },
 "18519": {
 "name": "Pattern: Shifting Cloak",
@@ -235,6 +295,10 @@
 "name": "Black Dragonscale Helm",
 "quality": "EPIC"
 },
+"252762": {
+"name": "Pattern: Dark Leather Boots",
+"quality": "RARE"
+},
 "252894": {
 "name": "Pattern: Warbear Helm",
 "quality": "EPIC"
@@ -251,8 +315,16 @@
 "name": "SAF-T Emergency Ripper: Everlook",
 "quality": "UNCOMMON"
 },
+"264054": {
+"name": "Craftsman's Writ: Greater Adept's Robe",
+"quality": "RARE"
+},
 "264097": {
 "name": "Craftsman's Writ: Quickdraw Quiver",
+"quality": "RARE"
+},
+"264155": {
+"name": "Craftsman's Writ: Tuxedo Jacket",
 "quality": "RARE"
 },
 "273092": {
@@ -261,6 +333,10 @@
 },
 "273101": {
 "name": "Blueprint: Expert Campfire",
+"quality": "UNCOMMON"
+},
+"273119": {
+"name": "Blueprint: Fishing Hut",
 "quality": "UNCOMMON"
 },
 "273130": {

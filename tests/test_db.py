@@ -1,0 +1,69 @@
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from wowah import db
+from wowah.export import export
+from wowah.market import build_books, find_snipes
+
+
+def listing(aid, key, price, qty=1, time_left="LONG"):
+    return {"id": aid, "key": key, "item_id": int(key.split(":")[0]), "unit_price": price,
+            "quantity": qty, "time_left": time_left}
+
+
+T0 = datetime(2026, 12, 19, 20, 2, tzinfo=timezone.utc)
+
+
+class DbTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.conn = db.connect(Path(self.tmp.name, "t.db"))
+
+    def tearDown(self):
+        self.conn.close()
+        self.tmp.cleanup()
+
+    def test_sales_count_gone_and_partly_bought_listings_but_not_expiring_ones(self):
+        prev = [listing(1, "5", 100), listing(2, "5", 120, 10, "VERY_LONG"),
+                listing(3, "5", 90, 1, "SHORT"), listing(4, "6", 50)]
+        cur = [listing(2, "5", 120, 4, "VERY_LONG"), listing(4, "6", 50)]
+        self.assertEqual(dict(db.sales_between(prev, cur)), {"5": [(100, 1), (120, 6)]})
+
+    def test_record_and_history(self):
+        snap1 = [listing(1, "5", 100), listing(2, "5", 110)]
+        snap2 = [listing(2, "5", 110), listing(3, "5", 105)]   # listing 1 sold at 100
+        r1 = db.record(self.conn, 113, T0, snap1, None)
+        self.assertFalse(r1["compared"])
+        self.assertTrue(db.has_snapshot(self.conn, T0))
+        r2 = db.record(self.conn, 113, T0 + timedelta(hours=1), snap2, (T0, snap1))
+        self.assertEqual((r2["compared"], r2["sold_units"]), (True, 1))
+        hist = db.history(self.conn, 14, now=T0 + timedelta(hours=1))
+        # One unit in one compared hour: 24 a day.
+        self.assertEqual(hist["5"], {"sold_per_day": 24.0, "price": 100, "days": 0.0})
+
+    def test_days_follow_local_time(self):
+        late = datetime(2026, 12, 19, 23, 30, tzinfo=timezone.utc)   # 00:30 CET on the 20th
+        self.assertEqual(db.record(self.conn, 113, late, [listing(1, "5", 100)], None)["day"], "2026-12-20")
+
+    def test_export_writes_dashboard_files(self):
+        snap1 = [listing(1, "5", 100), listing(2, "5", 110)]
+        db.record(self.conn, 113, T0, snap1, None)
+        db.record(self.conn, 113, T0 + timedelta(hours=1), [listing(2, "5", 110)], (T0, snap1))
+        db.save_items(self.conn, {"5": {"name": "Runecloth", "quality": "COMMON"}})
+        counts = export(self.conn, Path(self.tmp.name, "dash"))
+        self.assertEqual(counts["snapshots"], 2)
+        self.assertEqual(counts["top_sellers"], 1)
+
+    def test_snipes_with_history_skip_slow_sellers_and_cap_units(self):
+        books = build_books([listing(1, "7", 50, 10), listing(2, "7", 100, 5), listing(3, "8", 50),
+                             listing(4, "8", 100, 5)])
+        hist = {"7": {"sold_per_day": 2.0, "price": 95, "days": 7},
+                "8": {"sold_per_day": 0.2, "price": 100, "days": 7}}
+        [flip] = find_snipes(books, 113, 0.05, 0.1, 3, hist, min_sold_per_day=1, max_days_of_sales=3)
+        self.assertEqual((flip.key, flip.units, flip.sell_price, flip.sold_per_day), ("7", 6, 94, 2.0))
+
+
+if __name__ == "__main__":
+    unittest.main()

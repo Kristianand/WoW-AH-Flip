@@ -9,12 +9,15 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import history as hist
+from . import db
 from .api import BlizzardApi
-from .items import names
+from .export import export
+from .items import load_cache, names
 from .market import Flip, build_books, find_cross, find_snipes
+from .timezone import stamp
 
 DATA = Path(__file__).resolve().parent.parent / "data"
+ROOT_STATE = Path(__file__).resolve().parent.parent / "state"
 
 
 def gold(copper: int) -> str:
@@ -50,8 +53,8 @@ def report(flips: list[Flip], item_names: dict[int, str], house_names: dict[int,
 
 
 def save_snapshot(house: int, listings: list[dict]) -> Path:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%MZ")
-    path = DATA / "snapshots" / f"{stamp}-house{house}.json.gz"
+    name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%MZ")
+    path = DATA / "snapshots" / f"{name}-house{house}.json.gz"
     path.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(path, "wt") as fh:
         json.dump(listings, fh, separators=(",", ":"))
@@ -66,13 +69,15 @@ def scan(args) -> int:
         houses[args.neutral] = "Blackwater"
     books = {}
     for house in houses:
-        listings = api.auction_house(house, args.ruleset)
+        listings, updated = api.auction_house_snapshot(house, args.ruleset)
         if args.save:
             print(f"saved {save_snapshot(house, listings)}")
         books[house] = build_books(listings)
         print(f"house {house} ({houses[house]}): {len(listings)} listings, {len(books[house])} items")
 
-    history = {} if args.no_history else hist.load(args.history_days)
+    history = {}
+    if not args.no_history and Path(args.db).exists():
+        history = db.history(db.connect(args.db), args.history_days)
     if history:
         days = next(iter(history.values()))["days"]
         print(f"using {days} day(s) of price history")
@@ -94,12 +99,11 @@ def scan(args) -> int:
 
     snipes, cross = top(snipes), top(cross)
     item_names = names(api, {f.item_id for f in snipes + cross})
-    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     basis = (f"Only items that sold at least {args.min_sold}/day over the last {next(iter(history.values()))['days']} "
              f"day(s); you buy at most {args.max_days:g} days' worth of sales. Sales are estimates."
              if history else "No price history yet: based on asking prices, not sales. "
              "Check the item sells before buying in bulk.")
-    text = (f"# Flips, {stamp}\n\nProfit >= {args.min_profit}g and margin >= {args.min_margin:.0%}, "
+    text = (f"# Flips, {stamp()} (Blizzard data from {stamp(updated)})\n\nProfit >= {args.min_profit}g and margin >= {args.min_margin:.0%}, "
             f"after the {args.cut:.0%} AH cut, before deposits. {basis}\n\n"
             f"## Snipes: buy cheap listings, relist in the same AH\n\n{report(snipes, item_names, houses)}\n")
     if args.neutral:
@@ -113,10 +117,45 @@ def scan(args) -> int:
 
 
 def collect(args) -> int:
+    """Add the latest snapshot to the database, store this hour's top flips, optionally export the dashboard."""
     api = BlizzardApi(region=args.region)
     listings, updated = api.auction_house_snapshot(args.house, args.ruleset)
-    print(f"house {args.house}: {len(listings)} listings, updated {updated:%Y-%m-%d %H:%M} UTC")
-    print(hist.collect(listings, updated))
+    print(f"house {args.house}: {len(listings)} listings, Blizzard data from {stamp(updated)}")
+    conn = db.connect(args.db)
+    if db.has_snapshot(conn, updated):
+        print("no new data since the last run")
+    else:
+        prev_path = Path(args.state) / "previous.json.gz"
+        previous = None
+        if prev_path.exists():
+            with gzip.open(prev_path, "rt") as fh:
+                p = json.load(fh)
+            previous = (datetime.fromisoformat(p["updated"]), p["listings"])
+        result = db.record(conn, args.house, updated, listings, previous)
+        print(f"{result['day']}: {result['sold_units']} units likely sold across {result['items_sold']} items"
+              if result["compared"] else f"{result['day']}: first snapshot, no sales estimate yet")
+
+        history = db.history(conn, args.history_days)
+        flips = find_snipes(build_books(listings), args.house, args.cut, args.min_margin, args.min_remaining,
+                            history or None, args.min_sold, args.max_days, args.max_roi, args.deep_supply)
+        flips = sorted((f for f in flips if f.profit >= args.min_profit * 10000), key=lambda f: -f.profit)[:args.top]
+        item_names = names(api, {f.item_id for f in flips})
+        db.save_flips(conn, updated, flips, item_names)
+        db.save_items(conn, load_cache())
+        print(f"stored {len(flips)} flips")
+
+        prev_path.parent.mkdir(parents=True, exist_ok=True)
+        keep = ("id", "key", "item_id", "unit_price", "quantity", "time_left")
+        with gzip.open(prev_path, "wt") as fh:
+            json.dump({"updated": updated.isoformat(), "listings": [{k: a[k] for k in keep} for a in listings]},
+                      fh, separators=(",", ":"))
+    if args.export:
+        print(f"exported {export(conn, Path(args.export))} to {args.export}")
+    return 0
+
+
+def export_cmd(args) -> int:
+    print(export(db.connect(args.db), Path(args.out)))
     return 0
 
 
@@ -143,15 +182,28 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--min-sold", type=float, default=1.0, help="skip items selling fewer units per day than this")
     s.add_argument("--max-days", type=float, default=3.0, help="buy at most this many days' worth of sales")
     s.add_argument("--no-history", action="store_true", help="ignore price history")
+    s.add_argument("--db", default=str(db.DEFAULT_DB), help="price database (from the 'database' release)")
     s.add_argument("--max-roi", type=float, default=3.0,
                    help="drop flips above this return (3 = 300%%) unless the item is deeply listed")
     s.add_argument("--deep-supply", type=int, default=20,
                    help="units that must stay listed for a flip above --max-roi to count")
 
-    c = sub.add_parser("collect", help="add the latest snapshot to the price history (run hourly)")
+    c = sub.add_parser("collect", help="add the latest snapshot to the price database (run hourly)")
     c.add_argument("--region", default="eu")
     c.add_argument("--ruleset", type=int, default=1)
     c.add_argument("--house", type=int, default=113)
+    c.add_argument("--db", default=str(db.DEFAULT_DB))
+    c.add_argument("--state", default=str(ROOT_STATE), help="folder for the previous snapshot")
+    c.add_argument("--export", help="also write the dashboard files to this folder")
+    for a in s._actions:  # same flip settings as scan
+        if a.dest in ("cut", "min_margin", "min_profit", "min_remaining", "min_sold", "max_days", "max_roi",
+                      "deep_supply", "history_days"):
+            c._add_action(a)
+    c.set_defaults(top=50)
+
+    e = sub.add_parser("export", help="write the dashboard files from the database")
+    e.add_argument("--db", default=str(db.DEFAULT_DB))
+    e.add_argument("--out", default="dashboard")
 
     args = p.parse_args(argv)
-    return collect(args) if args.cmd == "collect" else scan(args)
+    return {"collect": collect, "export": export_cmd, "scan": scan}[args.cmd](args)

@@ -85,10 +85,11 @@ def scan(args) -> int:
     item_names = names(api, {f.item_id for f in snipes + cross})
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     text = (f"# Flips, {stamp}\n\nProfit >= {args.min_profit}g and margin >= {args.min_margin:.0%}, "
-            f"after the AH cut ({args.cut:.0%} faction, {args.neutral_cut:.0%} Blackwater), before deposits. "
+            f"after the {args.cut:.0%} AH cut, before deposits. "
             f"Based on asking prices, not sales: check the item sells before buying in bulk.\n\n"
-            f"## Snipes: buy cheap listings, relist in the same AH\n\n{report(snipes, item_names, houses)}\n\n"
-            f"## Cross-AH: buy in one AH, sell in the other\n\n{report(cross, item_names, houses)}\n")
+            f"## Snipes: buy cheap listings, relist in the same AH\n\n{report(snipes, item_names, houses)}\n")
+    if args.neutral:
+        text += f"\n## Cross-AH: buy in one AH, sell in the other\n\n{report(cross, item_names, houses)}\n"
     print(text)
     if args.out:
         Path(args.out).write_text(text)
@@ -104,7 +105,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--region", default="eu")
     s.add_argument("--ruleset", type=int, default=1, help="ruleset ID in the URL (1 = PvP; it does not filter)")
     s.add_argument("--house", type=int, default=113, help="your faction AH (113 = EU PvP Horde)")
-    s.add_argument("--neutral", type=int, default=116, help="Blackwater AH, 0 to skip (116 = EU PvP, unconfirmed)")
+    s.add_argument("--neutral", type=int, default=0,
+                   help="also scan this Blackwater AH for snipes and cross-AH flips (off by default; 116 = EU PvP, unconfirmed)")
     s.add_argument("--cut", type=float, default=0.05, help="faction AH cut on sales")
     s.add_argument("--neutral-cut", type=float, default=0.15, help="Blackwater AH cut on sales")
     s.add_argument("--min-margin", type=float, default=0.10, help="minimum profit per unit, as a share of its cost")

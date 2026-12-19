@@ -2,14 +2,14 @@
 
 Finds auction house flips on **WoW: Forever, EU PvP** from Blizzard's official Game Data API.
 
-The data refreshes about once an hour. One scan downloads your faction AH and the neutral Blackwater AH (~400k listings) and takes about 10 seconds.
+The data refreshes about once an hour. One scan downloads your Horde AH (~360k listings) and takes about 10 seconds.
 
 ## What it finds
 
 - **Snipes**: listings well below an item's usual price. You buy them and relist just under the next-cheapest listing in the same AH.
-- **Cross-AH**: items cheaper in one AH than you can list them for in the other (faction AH <-> Blackwater).
+- **Cross-AH** (off by default, `--neutral 116`): items cheaper in one AH than you can list them for in the other (Horde AH <-> Blackwater).
 
-Profit is shown after the AH cut (5% faction, 15% Blackwater; both can be changed) and **before deposits**. Everything is based on **asking prices, not sales**: the API doesn't show what sold, so a high price on a thin AH can be a price nobody pays. Check that an item actually sells before buying in bulk.
+Profit is shown after the 5% AH cut (`--cut`) and **before deposits**. Everything is based on **asking prices, not sales**: the API doesn't show what sold, so a high price on a thin AH can be a price nobody pays. Check that an item actually sells before buying in bulk.
 
 ## Setup
 
@@ -33,7 +33,7 @@ Useful options (`python -m wowah scan --help` lists them all):
 | Option | Default | Meaning |
 |---|---|---|
 | `--house` | 113 | your faction AH |
-| `--neutral` | 116 | Blackwater AH (0 to skip) |
+| `--neutral` | off | also scan this Blackwater AH (116) |
 | `--min-profit` | 1 | minimum profit per flip, in gold |
 | `--min-margin` | 0.10 | minimum profit per unit, as a share of its cost |
 | `--top` | 25 | rows per table |
@@ -45,7 +45,7 @@ Every EU ruleset (PvP 1, Normal 2, Roleplay 3, Roleplay PvP 15) lists the same 1
 
 | ID | AH | Status |
 |---|---|---|
-| 113 | Horde, PvP | matched against in-game prices on 2026-12-19 |
+| 113 | Horde, PvP | matched against in-game prices (Runecloth, Copper Ore, Soul Dust) on 2026-12-19 |
 | 110 | Alliance, PvP | assumed from the ID pattern |
 | 116 | Blackwater, PvP | assumed from the ID pattern, **not confirmed** |
 

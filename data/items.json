@@ -91,6 +91,14 @@
 "name": "Flask of Distilled Wisdom",
 "quality": "COMMON"
 },
+"15257": {
+"name": "Shin Blade",
+"quality": "UNCOMMON"
+},
+"15265": {
+"name": "Painbringer",
+"quality": "UNCOMMON"
+},
 "15281": {
 "name": "Glowstar Rod",
 "quality": "UNCOMMON"
@@ -170,6 +178,10 @@
 "255715": {
 "name": "Potent Anti-Venom",
 "quality": "COMMON"
+},
+"260820": {
+"name": "SAF-T Emergency Ripper: Everlook",
+"quality": "UNCOMMON"
 },
 "273092": {
 "name": "Blueprint: Repair Bot",

@@ -79,7 +79,7 @@ def scan(args) -> int:
     else:
         print("no price history yet: results are based on current listings only")
     snipes = find_snipes(books[args.house], args.house, args.cut, args.min_margin, args.min_remaining,
-                         history or None, args.min_sold, args.max_days)
+                         history or None, args.min_sold, args.max_days, args.max_roi, args.deep_supply)
     cross = []
     if args.neutral:
         snipes += find_snipes(books[args.neutral], args.neutral, args.neutral_cut, args.min_margin, args.min_remaining)
@@ -143,6 +143,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--min-sold", type=float, default=1.0, help="skip items selling fewer units per day than this")
     s.add_argument("--max-days", type=float, default=3.0, help="buy at most this many days' worth of sales")
     s.add_argument("--no-history", action="store_true", help="ignore price history")
+    s.add_argument("--max-roi", type=float, default=3.0,
+                   help="drop flips above this return (3 = 300%%) unless the item is deeply listed")
+    s.add_argument("--deep-supply", type=int, default=20,
+                   help="units that must stay listed for a flip above --max-roi to count")
 
     c = sub.add_parser("collect", help="add the latest snapshot to the price history (run hourly)")
     c.add_argument("--region", default="eu")

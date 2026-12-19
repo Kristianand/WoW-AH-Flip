@@ -28,6 +28,14 @@ class MarketTest(unittest.TestCase):
         self.assertEqual((flip.units, flip.cost, flip.sell_price), (1, 50, 99))
         self.assertEqual(flip.profit, int(99 * 0.95 - 50))
 
+    def test_huge_return_on_thin_listing_is_dropped(self):
+        # One cheap listing under five silly asking prices: not a real flip.
+        thin = build_books([listing("9", 100)] + [listing("9", 12_000_000) for _ in range(5)])
+        self.assertEqual(find_snipes(thin, 113, 0.05, 0.1, 3), [])
+        # The same gap with deep supply behind it is kept.
+        deep = build_books([listing("9", 100)] + [listing("9", 1_000) for _ in range(25)])
+        self.assertEqual(len(find_snipes(deep, 113, 0.05, 0.1, 3)), 1)
+
     def test_no_snipe_without_gap(self):
         books = build_books([listing("7", 100), listing("7", 101, 5)])
         self.assertEqual(find_snipes(books, 113, 0.05, 0.1, 3), [])

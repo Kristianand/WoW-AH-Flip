@@ -37,6 +37,7 @@ Useful options (`python -m wowah scan --help` lists them all):
 | `--min-profit` | 1 | minimum profit per flip, in gold |
 | `--min-margin` | 0.10 | minimum profit per unit, as a share of its cost |
 | `--top` | 25 | rows per table |
+| `--max-roi` | 3 | drop flips above 300% return unless at least `--deep-supply` (20) units stay listed |
 | `--save` | off | keep the raw snapshot in `data/snapshots/` |
 | `--min-sold` | 1 | with history: skip items selling fewer units per day |
 | `--max-days` | 3 | with history: buy at most this many days' worth of sales |

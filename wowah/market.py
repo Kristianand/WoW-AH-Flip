@@ -92,8 +92,13 @@ def best_buy(levels: list[tuple[int, int]], resale_for_level, cut: float, min_ma
 
 def find_snipes(books: dict[str, Book], house: int, cut: float, min_margin: float,
                 min_remaining: int, history: dict[str, dict] | None = None,
-                min_sold_per_day: float = 1.0, max_days_of_sales: float = 3.0) -> list[Flip]:
+                min_sold_per_day: float = 1.0, max_days_of_sales: float = 3.0,
+                max_roi: float = 3.0, deep_supply: int = 20) -> list[Flip]:
     """Listings far below the item's usual price in the same AH: buy them, relist just under the next floor.
+
+    A huge return on a thinly listed item usually means the relist price comes from a few silly asking
+    prices (e.g. 5 listings at 1,200g), so flips above max_roi are dropped unless at least deep_supply
+    units stay listed.
 
     With price history, the resale price is capped at the usual sale price instead of today's market value, items that sell less than
     min_sold_per_day are skipped, and you buy at most max_days_of_sales days' worth of sales.
@@ -124,6 +129,8 @@ def find_snipes(books: dict[str, Book], house: int, cut: float, min_margin: floa
         units, cost, price, profit = found
         remaining = book.quantity - units
         if remaining < min_remaining:
+            continue
+        if profit > max_roi * cost and remaining < deep_supply:
             continue
         flips.append(Flip("snipe", book.key, book.item_id, house, house, units, cost, price, profit, remaining,
                           hist["sold_per_day"] if hist else None, hist["price"] if hist else None))

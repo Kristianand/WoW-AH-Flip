@@ -7,6 +7,10 @@
 "name": "Acrobatic Staff",
 "quality": "UNCOMMON"
 },
+"3372": {
+"name": "Leaded Vial",
+"quality": "COMMON"
+},
 "3740": {
 "name": "Decapitating Sword",
 "quality": "UNCOMMON"
@@ -46,6 +50,10 @@
 "9296": {
 "name": "Recipe: Gift of Arthas",
 "quality": "UNCOMMON"
+},
+"9358": {
+"name": "A Head Rag",
+"quality": "POOR"
 },
 "9429": {
 "name": "Miner's Hat of the Deep",
@@ -110,6 +118,10 @@
 "13511": {
 "name": "Flask of Distilled Wisdom",
 "quality": "COMMON"
+},
+"13522": {
+"name": "Recipe: Flask of Chromatic Resistance",
+"quality": "UNCOMMON"
 },
 "15211": {
 "name": "Militant Shortsword",
@@ -247,6 +259,10 @@
 "name": "Blueprint: Repair Bot",
 "quality": "UNCOMMON"
 },
+"273101": {
+"name": "Blueprint: Expert Campfire",
+"quality": "UNCOMMON"
+},
 "273130": {
 "name": "Undeath Engine",
 "quality": "UNCOMMON"
@@ -265,6 +281,10 @@
 },
 "274971": {
 "name": "Briny Seafood Stew",
+"quality": "COMMON"
+},
+"274976": {
+"name": "Plain Ol' Paletusk",
 "quality": "COMMON"
 },
 "279945": {

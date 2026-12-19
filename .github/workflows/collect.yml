@@ -1,10 +1,10 @@
 name: Collect prices
 
-# Every hour at :15: add the latest EU PvP Horde AH snapshot to the price database.
+# Every hour at :07 (Blizzard publishes at about :02): add the latest EU PvP Horde AH snapshot to the price database.
 # Blizzard updates the data around :02. GitHub can start scheduled runs a few minutes late.
 on:
   schedule:
-    - cron: "15 * * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
 
 permissions:

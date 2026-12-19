@@ -1,4 +1,8 @@
 {
+"2454": {
+"name": "Elixir of Minor Strength",
+"quality": "COMMON"
+},
 "3185": {
 "name": "Acrobatic Staff",
 "quality": "UNCOMMON"
@@ -21,6 +25,10 @@
 },
 "8168": {
 "name": "Jet Black Feather",
+"quality": "COMMON"
+},
+"8173": {
+"name": "Thick Armor Kit",
 "quality": "COMMON"
 },
 "8349": {
@@ -55,6 +63,10 @@
 "name": "Mercurial Legguards",
 "quality": "UNCOMMON"
 },
+"10213": {
+"name": "Elegant Bracers",
+"quality": "UNCOMMON"
+},
 "10248": {
 "name": "Master's Bracers",
 "quality": "UNCOMMON"
@@ -70,6 +82,14 @@
 "11207": {
 "name": "Formula: Enchant Weapon - Fiery Weapon",
 "quality": "UNCOMMON"
+},
+"12036": {
+"name": "Granite Necklace",
+"quality": "UNCOMMON"
+},
+"13063": {
+"name": "Starfaller",
+"quality": "RARE"
 },
 "13422": {
 "name": "Stonescale Eel",
@@ -91,6 +111,14 @@
 "name": "Flask of Distilled Wisdom",
 "quality": "COMMON"
 },
+"15211": {
+"name": "Militant Shortsword",
+"quality": "UNCOMMON"
+},
+"15223": {
+"name": "Jagged Star",
+"quality": "UNCOMMON"
+},
 "15257": {
 "name": "Shin Blade",
 "quality": "UNCOMMON"
@@ -99,17 +127,37 @@
 "name": "Painbringer",
 "quality": "UNCOMMON"
 },
+"15272": {
+"name": "Razor Axe",
+"quality": "UNCOMMON"
+},
+"15276": {
+"name": "Magus Long Staff",
+"quality": "UNCOMMON"
+},
 "15281": {
 "name": "Glowstar Rod",
+"quality": "UNCOMMON"
+},
+"15282": {
+"name": "Dragon Finger",
 "quality": "UNCOMMON"
 },
 "16673": {
 "name": "Cord of Elements",
 "quality": "RARE"
 },
+"18289": {
+"name": "Barbed Thorn Necklace",
+"quality": "RARE"
+},
 "18519": {
 "name": "Pattern: Shifting Cloak",
 "quality": "EPIC"
+},
+"18984": {
+"name": "Dimensional Ripper - Everlook",
+"quality": "UNCOMMON"
 },
 "19221": {
 "name": "Darkmoon Special Reserve",
@@ -121,6 +169,10 @@
 },
 "19265": {
 "name": "Eight of Warlords",
+"quality": "RARE"
+},
+"20538": {
+"name": "Runed Stygian Leggings",
 "quality": "RARE"
 },
 "21213": {
@@ -155,6 +207,10 @@
 "name": "Elixir of Greater Spirit",
 "quality": "COMMON"
 },
+"250375": {
+"name": "Recipe: Minor Mageblood Elixir",
+"quality": "COMMON"
+},
 "251524": {
 "name": "Whimsyfin",
 "quality": "COMMON"
@@ -182,6 +238,10 @@
 "260820": {
 "name": "SAF-T Emergency Ripper: Everlook",
 "quality": "UNCOMMON"
+},
+"264097": {
+"name": "Craftsman's Writ: Quickdraw Quiver",
+"quality": "RARE"
 },
 "273092": {
 "name": "Blueprint: Repair Bot",

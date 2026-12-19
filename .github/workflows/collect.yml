@@ -46,6 +46,7 @@ jobs:
 
       - name: Commit finished days
         run: |
+          if [ ! -d data/history ]; then echo "no finished days yet"; exit 0; fi
           git add data/history
           if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
           git config user.name "github-actions[bot]"

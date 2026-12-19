@@ -58,6 +58,7 @@ class Flip:
     dest_supply: int     # units already listed where you sell
     sold_per_day: float | None = None   # from price history, when there is any
     usual_price: int | None = None      # median recent sale price, from price history
+    sale_rate: float | None = None      # TSM's region sale rate (share of auctions that sell), if known
 
     @property
     def roi(self) -> float:

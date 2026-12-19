@@ -44,7 +44,16 @@ Useful options (`python -m wowah scan --help` lists them all):
 
 ## Price database
 
-The **Collect prices** workflow (`.github/workflows/collect.yml`) runs every hour at :15 on GitHub Actions. It downloads the Horde AH, compares it with the previous hour and counts listings that disappeared while they still had LONG or VERY_LONG time left as **likely sold**. Cancelled listings look the same, so sales are estimates.
+The **Collect prices** workflow (`.github/workflows/collect.yml`) runs every hour at :15 on GitHub Actions. It downloads the Horde AH and compares it with the previous hour. A listing that shrank was bought. One that disappeared with LONG or VERY_LONG time left counts as **likely sold** only if it was priced at or below the cheapest listing of that item still up (and at most 3x its usual sale price); pricier ones that vanish were most likely cancelled. Sales are still estimates.
+
+### Second sources
+
+Each run also reads two free sites built on the same Blizzard snapshots (no key; at most one request per house per hour, as they ask):
+
+- [auctionhouse.tk.gg](https://auctionhouse.tk.gg/data/): its last-24-hour sales per item fill in Sold/day and usual price for plain items until our own history covers 3 days.
+- [Umbral Market](https://umbralmarket.com/forever/developers): TSM's region sale rate, shown next to each flip. Its terms require a visible "Data by Umbral Market" link wherever the data is shown.
+
+Every run checks both against Blizzard's data (same lowest price and quantity per item) and stores the result in the `checks` table. If either site is down the run carries on without it.
 
 Everything goes into an SQLite database, `wowah.db.gz`, kept as an asset of the repo's **database** release, not in git:
 

@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import db
+from . import db, sources
 from .api import BlizzardApi
 from .export import export
 from .items import load_cache, names
@@ -39,14 +39,15 @@ def label(flip: Flip, item_names: dict[int, str]) -> str:
 
 def report(flips: list[Flip], item_names: dict[int, str], house_names: dict[int, str]) -> str:
     head = ["#", "Item", "Type", "Buy at", "Units", "Cost", "List at (each)", "Profit", "ROI", "Listed there",
-            "Sold/day", "Usual price"]
+            "Sold/day", "Usual price", "TSM sale rate"]
     rows = []
     for n, f in enumerate(flips, 1):
         where = house_names[f.buy_house] if f.kind == "snipe" else f"{house_names[f.buy_house]} -> {house_names[f.sell_house]}"
         rows.append([str(n), label(f, item_names), f.kind, where, str(f.units), gold(f.cost),
                      gold(f.sell_price), gold(f.profit), f"{f.roi:.0%}", str(f.dest_supply),
                      "-" if f.sold_per_day is None else f"{f.sold_per_day:.1f}",
-                     "-" if f.usual_price is None else gold(f.usual_price)])
+                     "-" if f.usual_price is None else gold(f.usual_price),
+                     "-" if f.sale_rate is None else f"{f.sale_rate:.0%}"])
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     lines += ["| " + " | ".join(r) + " |" for r in rows]
     return "\n".join(lines)
@@ -75,9 +76,12 @@ def scan(args) -> int:
         books[house] = build_books(listings)
         print(f"house {house} ({houses[house]}): {len(listings)} listings, {len(books[house])} items")
 
-    history = {}
+    history, tsm = {}, {}
     if not args.no_history and Path(args.db).exists():
-        history = db.history(db.connect(args.db), args.history_days)
+        conn = db.connect(args.db)
+        history = sources.blend(db.history(conn, args.history_days),
+                                sources.tk_from_db(db.external_latest(conn, "tk")))
+        tsm = db.external_latest(conn, "tsm")
     if history:
         days = next(iter(history.values()))["days"]
         print(f"using {days} day(s) of price history")
@@ -95,6 +99,8 @@ def scan(args) -> int:
 
     def top(flips):
         flips = [f for f in flips if f.profit >= args.min_profit * 10000]
+        for f in flips:
+            f.sale_rate = (tsm.get(f.key) or {}).get("sale_rate")
         return sorted(flips, key=lambda f: f.profit, reverse=True)[: args.top]
 
     snipes, cross = top(snipes), top(cross)
@@ -131,14 +137,38 @@ def collect(args) -> int:
             with gzip.open(prev_path, "rt") as fh:
                 p = json.load(fh)
             previous = (datetime.fromisoformat(p["updated"]), p["listings"])
-        result = db.record(conn, args.house, updated, listings, previous)
+        ours = db.history(conn, args.history_days)
+        refs = {k: h["price"] for k, h in ours.items() if h["price"]}
+        result = db.record(conn, args.house, updated, listings, previous, refs)
         print(f"{result['day']}: {result['sold_units']} units likely sold across {result['items_sold']} items"
               if result["compared"] else f"{result['day']}: first snapshot, no sales estimate yet")
 
-        history = db.history(conn, args.history_days)
-        flips = find_snipes(build_books(listings), args.house, args.cut, args.min_margin, args.min_remaining,
+        books = build_books(listings)
+        tk = sources.tk_market(args.region, args.house)
+        um = sources.umbral_house(args.region, args.house)
+        if tk:
+            both, sp, sq = sources.compare(books, tk["items"], "ask", "listed", by_id=True)
+            src_ts = datetime.fromtimestamp(tk["ts"] / 1000, timezone.utc).isoformat() if tk["ts"] else None
+            db.save_check(conn, updated, "tk", src_ts, both, sp, sq)
+            print(f"tk.gg ({src_ts}): {both} items in both, {sp} same price, {sq} same quantity")
+            db.save_external(conn, updated, "tk", {str(i): {"item_id": i, **t} for i, t in tk["items"].items()})
+        if um:
+            both, sp, sq = sources.compare(books, um["items"], "minp", "qty")
+            src_ts = datetime.fromtimestamp(um["ts"], timezone.utc).isoformat() if um["ts"] else None
+            db.save_check(conn, updated, "umbral", src_ts, both, sp, sq)
+            print(f"Umbral Market ({src_ts}): {both} items in both, {sp} same price, {sq} same quantity")
+            db.save_external(conn, updated, "tsm", {k: v for k, v in um["items"].items()
+                                                    if v["sold_per_day"] is not None or v["sale_rate"] is not None})
+
+        history = sources.blend(db.history(conn, args.history_days),
+                                {i: t for i, t in tk["items"].items()} if tk else
+                                sources.tk_from_db(db.external_latest(conn, "tk")))
+        tsm = db.external_latest(conn, "tsm")
+        flips = find_snipes(books, args.house, args.cut, args.min_margin, args.min_remaining,
                             history or None, args.min_sold, args.max_days, args.max_roi, args.deep_supply)
         flips = sorted((f for f in flips if f.profit >= args.min_profit * 10000), key=lambda f: -f.profit)[:args.top]
+        for f in flips:
+            f.sale_rate = (tsm.get(f.key) or {}).get("sale_rate")
         item_names = names(api, {f.item_id for f in flips})
         db.save_flips(conn, updated, flips, item_names)
         db.save_items(conn, load_cache())

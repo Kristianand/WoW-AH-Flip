@@ -7,8 +7,10 @@ Every hourly snapshot of the Horde AH adds:
   flips      the top flips found in that snapshot, with names, for the dashboard
   items      item names
 
-Sales are estimates: a listing that had LONG or VERY_LONG time left and is gone an hour later (or a
-commodity listing whose quantity dropped) most likely sold, but it could also have been cancelled.
+Sales are estimates (see sales_between): a listing that shrank was bought; one that vanished with LONG
+or VERY_LONG time left, priced at or below the cheapest surviving listing, most likely sold.
+external   per day and source, sales figures from auctionhouse.tk.gg ("tk") and TSM via Umbral Market ("tsm")
+checks     per snapshot and source, how many items matched our prices exactly
 Days are in the local time zone (wowah.timezone).
 """
 
@@ -30,6 +32,7 @@ SALE_BUCKETS = {"LONG", "VERY_LONG"}
 MAX_GAP = timedelta(hours=3)
 KEEP_HOURLY = timedelta(days=3)
 KEEP_FLIPS = timedelta(days=14)
+KEEP_EXTERNAL = timedelta(days=30)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS snapshots (
@@ -60,6 +63,16 @@ CREATE TABLE IF NOT EXISTS flips (
     PRIMARY KEY (ts, rank)
 );
 CREATE TABLE IF NOT EXISTS items (item_id INTEGER PRIMARY KEY, name TEXT, quality TEXT);
+CREATE TABLE IF NOT EXISTS external (
+    day TEXT NOT NULL, source TEXT NOT NULL, key TEXT NOT NULL, item_id INTEGER NOT NULL,
+    sold_per_day REAL, sale_rate REAL, avg_sale INTEGER,
+    PRIMARY KEY (day, source, key)
+);
+CREATE TABLE IF NOT EXISTS checks (
+    ts TEXT NOT NULL, source TEXT NOT NULL, source_ts TEXT, compared INTEGER NOT NULL,
+    same_price INTEGER NOT NULL, same_qty INTEGER NOT NULL,
+    PRIMARY KEY (ts, source)
+);
 CREATE INDEX IF NOT EXISTS hourly_key ON hourly (key, ts);
 CREATE INDEX IF NOT EXISTS daily_key ON daily (key, day);
 """
@@ -69,19 +82,46 @@ def connect(path: Path | str = DEFAULT_DB) -> sqlite3.Connection:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     conn.executescript(SCHEMA)
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(flips)")}
+    if "sale_rate" not in cols:  # added with the TSM source
+        conn.execute("ALTER TABLE flips ADD COLUMN sale_rate REAL")
     return conn
 
 
-def sales_between(previous: list[dict], current: list[dict]) -> dict[str, list[tuple[int, int]]]:
-    """Units that most likely sold between two snapshots, as {key: [(unit_price, units), ...]}."""
+def sales_between(previous: list[dict], current: list[dict],
+                  ref_prices: dict[str, int] | None = None) -> dict[str, list[tuple[int, int]]]:
+    """Units that most likely sold between two snapshots, as {key: [(unit_price, units), ...]}.
+
+    A listing that shrank was partly bought: always a sale. A listing that vanished counts as sold only
+    if it had LONG or VERY_LONG time left (so it can't have expired), was priced at or below the cheapest
+    listing of the same item that survived (buyers take the cheap end; pricier ones that vanish were most
+    likely cancelled), and, when a recent sale price is known, at most 3 times that price.
+    """
+    ref_prices = ref_prices or {}
     now = {a["id"]: a["quantity"] for a in current}
+    before = {a["id"] for a in previous}
+    floor: dict[str, int] = {}
+    for a in current:
+        if a["id"] in before:
+            k = a["key"]
+            floor[k] = min(floor.get(k, a["unit_price"]), a["unit_price"])
     sold: dict[str, list[tuple[int, int]]] = defaultdict(list)
     for a in previous:
+        left = now.get(a["id"], 0)
+        gone = a["quantity"] - left
+        if gone <= 0:
+            continue
+        if left:  # shrank: partly bought
+            sold[a["key"]].append((a["unit_price"], gone))
+            continue
         if a.get("time_left") not in SALE_BUCKETS:
             continue
-        gone = a["quantity"] - now.get(a["id"], 0)
-        if gone > 0:
-            sold[a["key"]].append((a["unit_price"], gone))
+        if a["key"] in floor and a["unit_price"] > floor[a["key"]]:
+            continue
+        ref = ref_prices.get(a["key"])
+        if ref and a["unit_price"] > 3 * ref:
+            continue
+        sold[a["key"]].append((a["unit_price"], gone))
     return sold
 
 
@@ -90,14 +130,14 @@ def has_snapshot(conn: sqlite3.Connection, updated: datetime) -> bool:
 
 
 def record(conn: sqlite3.Connection, house: int, updated: datetime, listings: list[dict],
-           previous: tuple[datetime, list[dict]] | None) -> dict:
+           previous: tuple[datetime, list[dict]] | None, ref_prices: dict[str, int] | None = None) -> dict:
     """Add one snapshot. previous is (time, listings) of the snapshot before, if known."""
     ts = updated.isoformat()
     day = local(updated).date().isoformat()
     sold: dict[str, list[tuple[int, int]]] = {}
     compared = bool(previous and timedelta(0) < updated - previous[0] <= MAX_GAP)
     if compared:
-        sold = sales_between(previous[1], listings)
+        sold = sales_between(previous[1], listings, ref_prices)
     books = build_books(listings)
     ids = {a["key"]: a["item_id"] for a in listings}
     if previous:
@@ -137,15 +177,47 @@ def prune(conn: sqlite3.Connection, now: datetime, today: str) -> None:
     conn.execute("DELETE FROM hourly WHERE ts < ?", ((now - KEEP_HOURLY).isoformat(),))
     conn.execute("DELETE FROM flips WHERE ts < ?", ((now - KEEP_FLIPS).isoformat(),))
     conn.execute("DELETE FROM daily WHERE day < ? AND sold_units = 0", (today,))
+    conn.execute("DELETE FROM external WHERE day < ?", (local(now - KEEP_EXTERNAL).date().isoformat(),))
+    # TSM's region figures move slowly and only the latest day is used: keep two days of them.
+    conn.execute("DELETE FROM external WHERE source = 'tsm' AND day < ?", (local(now - timedelta(days=1)).date().isoformat(),))
+    conn.execute("DELETE FROM checks WHERE ts < ?", ((now - KEEP_EXTERNAL).isoformat(),))
 
 
 def save_flips(conn: sqlite3.Connection, updated: datetime, flips, item_names: dict[int, str]) -> None:
     ts = updated.isoformat()
     with conn:
         conn.execute("DELETE FROM flips WHERE ts = ?", (ts,))
-        conn.executemany("INSERT INTO flips VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", [
-            (ts, n, f.key, f.item_id, item_names.get(f.item_id), f.units, f.cost, f.sell_price, f.profit,
-             round(f.roi, 4), f.dest_supply, f.sold_per_day, f.usual_price) for n, f in enumerate(flips, 1)])
+        conn.executemany(
+            "INSERT INTO flips (ts, rank, key, item_id, name, units, cost, sell_price, profit, roi, listed, "
+            "sold_per_day, usual_price, sale_rate) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [
+                (ts, n, f.key, f.item_id, item_names.get(f.item_id), f.units, f.cost, f.sell_price, f.profit,
+                 round(f.roi, 4), f.dest_supply, f.sold_per_day, f.usual_price, f.sale_rate)
+                for n, f in enumerate(flips, 1)])
+
+
+def save_external(conn: sqlite3.Connection, updated: datetime, source: str, rows: dict[str, dict]) -> None:
+    """Store one source's sales figures for the local day (the latest run of the day wins)."""
+    day = local(updated).date().isoformat()
+    with conn:
+        conn.executemany("INSERT OR REPLACE INTO external VALUES (?,?,?,?,?,?,?)", [
+            (day, source, key, r["item_id"], r.get("sold_per_day"), r.get("sale_rate"), r.get("avg_sale"))
+            for key, r in rows.items()])
+
+
+def save_check(conn: sqlite3.Connection, updated: datetime, source: str, source_ts: str | None,
+               compared: int, same_price: int, same_qty: int) -> None:
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO checks VALUES (?,?,?,?,?,?)",
+                     (updated.isoformat(), source, source_ts, compared, same_price, same_qty))
+
+
+def external_latest(conn: sqlite3.Connection, source: str) -> dict[str, dict]:
+    """The latest stored day of one source: {key: {"sold_per_day", "sale_rate", "avg_sale"}}."""
+    day = conn.execute("SELECT MAX(day) FROM external WHERE source = ?", (source,)).fetchone()[0]
+    if not day:
+        return {}
+    return {k: {"sold_per_day": s, "sale_rate": r, "avg_sale": a} for k, s, r, a in conn.execute(
+        "SELECT key, sold_per_day, sale_rate, avg_sale FROM external WHERE source = ? AND day = ?", (source, day))}
 
 
 def save_items(conn: sqlite3.Connection, info: dict[str, dict]) -> None:

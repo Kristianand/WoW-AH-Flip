@@ -34,10 +34,11 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 60, days: in
               "variant": key.partition(":")[2], "units": u, "cost_gold": round(c / 10000, 2),
               "list_at_gold": round(p / 10000, 4), "profit_gold": round(pr / 10000, 2), "roi": roi,
               "listed": li, "sold_per_day": None if spd is None else round(spd, 1),
-              "usual_price_gold": None if up is None else round(up / 10000, 4)}
-             for r, key, i, name, u, c, p, pr, roi, li, spd, up in conn.execute(
+              "usual_price_gold": None if up is None else round(up / 10000, 4),
+              "tsm_sale_rate": None if sr is None else round(sr, 3)}
+             for r, key, i, name, u, c, p, pr, roi, li, spd, up, sr in conn.execute(
                  "SELECT rank, key, item_id, name, units, cost, sell_price, profit, roi, listed, sold_per_day, "
-                 "usual_price FROM flips WHERE ts = (SELECT MAX(ts) FROM flips) ORDER BY rank")]
+                 "usual_price, sale_rate FROM flips WHERE ts = (SELECT MAX(ts) FROM flips) ORDER BY rank")]
 
     hours = conn.execute("SELECT COUNT(*) FROM snapshots WHERE compared = 1 AND day >= ?", (since_day,)).fetchone()[0]
     per_day = 24 / hours if hours else 0
@@ -60,7 +61,14 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 60, days: in
                           "avg_floor_gold": round(s_min / snaps / 10000, 4) if snaps else None,
                           "sold_units": s, "avg_sale_gold": round(v / s / 10000, 4) if s else None})
 
-    out = {"snapshots": snapshots, "flips": flips, "top_sellers": sellers, "item_daily": daily}
+    checks = [{"time": _local(ts), "source": {"tk": "auctionhouse.tk.gg", "umbral": "Umbral Market"}.get(src, src),
+               "items_compared": n, "same_price_pct": round(100 * sp / n, 1) if n else None,
+               "same_qty_pct": round(100 * sq / n, 1) if n else None}
+              for ts, src, n, sp, sq in conn.execute(
+                  "SELECT ts, source, compared, same_price, same_qty FROM checks WHERE ts >= ? ORDER BY ts, source",
+                  (since_ts,))]
+
+    out = {"snapshots": snapshots, "flips": flips, "top_sellers": sellers, "item_daily": daily, "checks": checks}
     for name, rows in out.items():
         (folder / f"{name}.json").write_text(json.dumps(rows, separators=(",", ":")))
     (folder / "meta.json").write_text(json.dumps({"updated_local": _local(latest), "updated_utc": latest}))

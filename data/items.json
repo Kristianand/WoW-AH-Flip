@@ -1,4 +1,24 @@
 {
+"647": {
+"name": "Destiny",
+"quality": "EPIC"
+},
+"871": {
+"name": "Flurry Axe",
+"quality": "EPIC"
+},
+"944": {
+"name": "Elemental Mage Staff",
+"quality": "EPIC"
+},
+"1168": {
+"name": "Skullflame Shield",
+"quality": "EPIC"
+},
+"1263": {
+"name": "Brain Hacker",
+"quality": "EPIC"
+},
 "1602": {
 "name": "Sickle Axe",
 "quality": "RARE"
@@ -6,6 +26,10 @@
 "2117": {
 "name": "Thin Cloth Shoes",
 "quality": "COMMON"
+},
+"2163": {
+"name": "Shadowblade",
+"quality": "EPIC"
 },
 "2324": {
 "name": "Bleach",
@@ -27,9 +51,17 @@
 "name": "Leaded Vial",
 "quality": "COMMON"
 },
+"3475": {
+"name": "Cloak of Flames",
+"quality": "EPIC"
+},
 "3740": {
 "name": "Decapitating Sword",
 "quality": "UNCOMMON"
+},
+"3745": {
+"name": "Rune of Opening",
+"quality": "COMMON"
 },
 "4342": {
 "name": "Purple Dye",
@@ -55,6 +87,10 @@
 "name": "Globe of Water",
 "quality": "COMMON"
 },
+"7080": {
+"name": "Essence of Water",
+"quality": "UNCOMMON"
+},
 "7730": {
 "name": "Cobalt Crusher",
 "quality": "RARE"
@@ -74,6 +110,14 @@
 "8350": {
 "name": "The 1 Ring",
 "quality": "UNCOMMON"
+},
+"8839": {
+"name": "Blindweed",
+"quality": "COMMON"
+},
+"8846": {
+"name": "Gromsblood",
+"quality": "COMMON"
 },
 "8932": {
 "name": "Alterac Swiss",
@@ -119,6 +163,10 @@
 "name": "Soul Dust",
 "quality": "COMMON"
 },
+"11176": {
+"name": "Dream Dust",
+"quality": "COMMON"
+},
 "11188": {
 "name": "Yellow Power Crystal",
 "quality": "COMMON"
@@ -126,6 +174,10 @@
 "11207": {
 "name": "Formula: Enchant Weapon - Fiery Weapon",
 "quality": "UNCOMMON"
+},
+"11371": {
+"name": "Dark Iron Bar",
+"quality": "COMMON"
 },
 "12036": {
 "name": "Granite Necklace",
@@ -135,9 +187,33 @@
 "name": "Lean Wolf Steak",
 "quality": "COMMON"
 },
+"12360": {
+"name": "Arcanite Bar",
+"quality": "UNCOMMON"
+},
+"12639": {
+"name": "Stronghold Gauntlets",
+"quality": "EPIC"
+},
+"12640": {
+"name": "Lionheart Helm",
+"quality": "EPIC"
+},
 "12731": {
 "name": "Pristine Hide of the Beast",
 "quality": "EPIC"
+},
+"12803": {
+"name": "Living Essence",
+"quality": "UNCOMMON"
+},
+"12809": {
+"name": "Guardian Stone",
+"quality": "UNCOMMON"
+},
+"12820": {
+"name": "Winterfall Firewater",
+"quality": "COMMON"
 },
 "13000": {
 "name": "Staff of Hale Magefire",
@@ -163,6 +239,10 @@
 "name": "Dreamfoil",
 "quality": "COMMON"
 },
+"13468": {
+"name": "Black Lotus",
+"quality": "UNCOMMON"
+},
 "13491": {
 "name": "Recipe: Elixir of the Mongoose",
 "quality": "UNCOMMON"
@@ -175,9 +255,29 @@
 "name": "Flask of Distilled Wisdom",
 "quality": "COMMON"
 },
+"13512": {
+"name": "Flask of Supreme Power",
+"quality": "COMMON"
+},
+"13521": {
+"name": "Recipe: Flask of Supreme Power",
+"quality": "UNCOMMON"
+},
 "13522": {
 "name": "Recipe: Flask of Chromatic Resistance",
 "quality": "UNCOMMON"
+},
+"14342": {
+"name": "Mooncloth",
+"quality": "COMMON"
+},
+"14555": {
+"name": "Alcor's Sunrazor",
+"quality": "EPIC"
+},
+"14557": {
+"name": "The Lion Horn of Stormwind",
+"quality": "EPIC"
 },
 "15211": {
 "name": "Militant Shortsword",
@@ -211,12 +311,44 @@
 "name": "Dragon Finger",
 "quality": "UNCOMMON"
 },
+"15407": {
+"name": "Cured Rugged Hide",
+"quality": "COMMON"
+},
+"15409": {
+"name": "Refined Deeprock Salt",
+"quality": "COMMON"
+},
+"16006": {
+"name": "Delicate Arcanite Converter",
+"quality": "COMMON"
+},
+"16203": {
+"name": "Greater Eternal Essence",
+"quality": "UNCOMMON"
+},
+"16204": {
+"name": "Illusion Dust",
+"quality": "COMMON"
+},
+"16246": {
+"name": "Formula: Enchant Bracer - Superior Strength",
+"quality": "UNCOMMON"
+},
+"16253": {
+"name": "Formula: Enchant Chest - Greater Stats",
+"quality": "UNCOMMON"
+},
 "16673": {
 "name": "Cord of Elements",
 "quality": "RARE"
 },
 "18289": {
 "name": "Barbed Thorn Necklace",
+"quality": "RARE"
+},
+"18409": {
+"name": "Mooncloth Gloves",
 "quality": "RARE"
 },
 "18487": {
@@ -243,13 +375,29 @@
 "name": "Eight of Warlords",
 "quality": "RARE"
 },
+"19267": {
+"name": "Elementals Deck",
+"quality": "EPIC"
+},
 "20538": {
 "name": "Runed Stygian Leggings",
 "quality": "RARE"
 },
+"20725": {
+"name": "Nexus Crystal",
+"quality": "EPIC"
+},
 "21213": {
 "name": "Preserved Holly",
 "quality": "UNCOMMON"
+},
+"22384": {
+"name": "Persuader",
+"quality": "EPIC"
+},
+"23203": {
+"name": "Libram of Fervor",
+"quality": "RARE"
 },
 "241650": {
 "name": "Major Discolored Healing Potion",
@@ -267,8 +415,20 @@
 "name": "Waylaid Crate: Artisan Ingots",
 "quality": "UNCOMMON"
 },
+"248821": {
+"name": "Demonsage",
+"quality": "COMMON"
+},
 "248824": {
 "name": "Fel Hide",
+"quality": "COMMON"
+},
+"248825": {
+"name": "Fel Leather",
+"quality": "COMMON"
+},
+"249870": {
+"name": "Sage's Tea",
 "quality": "COMMON"
 },
 "250329": {
@@ -283,13 +443,33 @@
 "name": "Recipe: Minor Mageblood Elixir",
 "quality": "COMMON"
 },
+"250600": {
+"name": "Martyr's Legplates",
+"quality": "EPIC"
+},
 "251524": {
 "name": "Whimsyfin",
 "quality": "COMMON"
 },
+"252462": {
+"name": "Mystic Thick Armor Kit",
+"quality": "UNCOMMON"
+},
+"252463": {
+"name": "Forceful Thick Armor Kit",
+"quality": "UNCOMMON"
+},
 "252483": {
 "name": "Dawn Armor",
 "quality": "EPIC"
+},
+"252487": {
+"name": "Mystic Rugged Armor Kit",
+"quality": "UNCOMMON"
+},
+"252488": {
+"name": "Forceful Rugged Armor Kit",
+"quality": "UNCOMMON"
 },
 "252605": {
 "name": "Black Dragonscale Helm",
@@ -347,6 +527,25 @@
 "name": "Blueprint: Fishing Rack",
 "quality": "UNCOMMON"
 },
+"273900": {
+"name": "Wildstalker's Legguards",
+"quality": "EPIC",
+"source": "rankedboost"
+},
+"273912": {
+"name": "Justice Legplates",
+"quality": "EPIC",
+"source": "rankedboost"
+},
+"273945": {
+"name": "Gauntlets of Glory",
+"quality": "EPIC",
+"source": "rankedboost"
+},
+"274030": {
+"name": "Malleable Essence of Nature",
+"quality": "EPIC"
+},
 "274273": {
 "name": "Flask of Natural Accuracy",
 "quality": "UNCOMMON"
@@ -355,6 +554,18 @@
 "name": "Flask of Natural Aggression",
 "quality": "UNCOMMON"
 },
+"274275": {
+"name": "Flask of Natural Precision",
+"quality": "UNCOMMON"
+},
+"274387": {
+"name": "Swiftfeather Arrow",
+"quality": "EPIC"
+},
+"274388": {
+"name": "Swiftstrike Shot",
+"quality": "EPIC"
+},
 "274971": {
 "name": "Briny Seafood Stew",
 "quality": "COMMON"
@@ -362,6 +573,23 @@
 "274976": {
 "name": "Plain Ol' Paletusk",
 "quality": "COMMON"
+},
+"279255": {
+"name": "Eternity Pauldrons",
+"quality": "EPIC"
+},
+"279258": {
+"name": "Wild Leather Armor Kit",
+"quality": "RARE"
+},
+"279259": {
+"name": "Ironwood Blade",
+"quality": "EPIC"
+},
+"279513": {
+"name": "Dream's Divide",
+"quality": "EPIC",
+"source": "rankedboost"
 },
 "279945": {
 "name": "Sewing Machine",

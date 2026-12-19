@@ -150,6 +150,12 @@ def collect(args) -> int:
             json.dump({"updated": updated.isoformat(), "listings": [{k: a[k] for k in keep} for a in listings]},
                       fh, separators=(",", ":"))
     if args.export:
+        # Name the best sellers too, so the dashboard shows names, not IDs.
+        top = {i for (i,) in conn.execute(
+            "SELECT item_id FROM daily WHERE day >= date('now', '-14 day') GROUP BY key "
+            "ORDER BY SUM(sold_value) DESC LIMIT 60")}
+        names(api, top)
+        db.save_items(conn, load_cache())
         print(f"exported {export(conn, Path(args.export))} to {args.export}")
     return 0
 

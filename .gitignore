@@ -5,3 +5,4 @@ reports/
 state/
 data/wowah.db*
 dashboard/
+.dashup/

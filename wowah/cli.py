@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import history as hist
 from .api import BlizzardApi
 from .items import names
 from .market import Flip, build_books, find_cross, find_snipes
@@ -34,12 +35,15 @@ def label(flip: Flip, item_names: dict[int, str]) -> str:
 
 
 def report(flips: list[Flip], item_names: dict[int, str], house_names: dict[int, str]) -> str:
-    head = ["#", "Item", "Type", "Buy at", "Units", "Cost", "List at (each)", "Profit", "ROI", "Listed there"]
+    head = ["#", "Item", "Type", "Buy at", "Units", "Cost", "List at (each)", "Profit", "ROI", "Listed there",
+            "Sold/day", "Usual price"]
     rows = []
     for n, f in enumerate(flips, 1):
         where = house_names[f.buy_house] if f.kind == "snipe" else f"{house_names[f.buy_house]} -> {house_names[f.sell_house]}"
         rows.append([str(n), label(f, item_names), f.kind, where, str(f.units), gold(f.cost),
-                     gold(f.sell_price), gold(f.profit), f"{f.roi:.0%}", str(f.dest_supply)])
+                     gold(f.sell_price), gold(f.profit), f"{f.roi:.0%}", str(f.dest_supply),
+                     "-" if f.sold_per_day is None else f"{f.sold_per_day:.1f}",
+                     "-" if f.usual_price is None else gold(f.usual_price)])
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     lines += ["| " + " | ".join(r) + " |" for r in rows]
     return "\n".join(lines)
@@ -68,7 +72,14 @@ def scan(args) -> int:
         books[house] = build_books(listings)
         print(f"house {house} ({houses[house]}): {len(listings)} listings, {len(books[house])} items")
 
-    snipes = find_snipes(books[args.house], args.house, args.cut, args.min_margin, args.min_remaining)
+    history = {} if args.no_history else hist.load(args.history_days)
+    if history:
+        days = next(iter(history.values()))["days"]
+        print(f"using {days} day(s) of price history")
+    else:
+        print("no price history yet: results are based on current listings only")
+    snipes = find_snipes(books[args.house], args.house, args.cut, args.min_margin, args.min_remaining,
+                         history or None, args.min_sold, args.max_days)
     cross = []
     if args.neutral:
         snipes += find_snipes(books[args.neutral], args.neutral, args.neutral_cut, args.min_margin, args.min_remaining)
@@ -84,9 +95,12 @@ def scan(args) -> int:
     snipes, cross = top(snipes), top(cross)
     item_names = names(api, {f.item_id for f in snipes + cross})
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    basis = (f"Only items that sold at least {args.min_sold}/day over the last {next(iter(history.values()))['days']} "
+             f"day(s); you buy at most {args.max_days:g} days' worth of sales. Sales are estimates."
+             if history else "No price history yet: based on asking prices, not sales. "
+             "Check the item sells before buying in bulk.")
     text = (f"# Flips, {stamp}\n\nProfit >= {args.min_profit}g and margin >= {args.min_margin:.0%}, "
-            f"after the {args.cut:.0%} AH cut, before deposits. "
-            f"Based on asking prices, not sales: check the item sells before buying in bulk.\n\n"
+            f"after the {args.cut:.0%} AH cut, before deposits. {basis}\n\n"
             f"## Snipes: buy cheap listings, relist in the same AH\n\n{report(snipes, item_names, houses)}\n")
     if args.neutral:
         text += f"\n## Cross-AH: buy in one AH, sell in the other\n\n{report(cross, item_names, houses)}\n"
@@ -95,6 +109,14 @@ def scan(args) -> int:
         Path(args.out).write_text(text)
         print(f"wrote {args.out}")
     print(f"done in {time.time() - t0:.0f}s")
+    return 0
+
+
+def collect(args) -> int:
+    api = BlizzardApi(region=args.region)
+    listings, updated = api.auction_house_snapshot(args.house, args.ruleset)
+    print(f"house {args.house}: {len(listings)} listings, updated {updated:%Y-%m-%d %H:%M} UTC")
+    print(hist.collect(listings, updated))
     return 0
 
 
@@ -117,5 +139,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--top", type=int, default=25, help="rows per table")
     s.add_argument("--out", help="also write the report to this Markdown file")
     s.add_argument("--save", action="store_true", help="keep the raw snapshot in data/snapshots/")
+    s.add_argument("--history-days", type=int, default=14, help="days of price history to use")
+    s.add_argument("--min-sold", type=float, default=1.0, help="skip items selling fewer units per day than this")
+    s.add_argument("--max-days", type=float, default=3.0, help="buy at most this many days' worth of sales")
+    s.add_argument("--no-history", action="store_true", help="ignore price history")
+
+    c = sub.add_parser("collect", help="add the latest snapshot to the price history (run hourly)")
+    c.add_argument("--region", default="eu")
+    c.add_argument("--ruleset", type=int, default=1)
+    c.add_argument("--house", type=int, default=113)
+
     args = p.parse_args(argv)
-    return scan(args)
+    return collect(args) if args.cmd == "collect" else scan(args)

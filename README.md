@@ -38,6 +38,24 @@ Useful options (`python -m wowah scan --help` lists them all):
 | `--min-margin` | 0.10 | minimum profit per unit, as a share of its cost |
 | `--top` | 25 | rows per table |
 | `--save` | off | keep the raw snapshot in `data/snapshots/` |
+| `--min-sold` | 1 | with history: skip items selling fewer units per day |
+| `--max-days` | 3 | with history: buy at most this many days' worth of sales |
+
+## Price history
+
+The **Collect prices** workflow (`.github/workflows/collect.yml`) runs every hour on GitHub Actions. It downloads the Horde AH, compares it with the previous hour and counts listings that disappeared while they still had LONG or VERY_LONG time left as **likely sold**. Cancelled listings look the same, so sales are estimates.
+
+Each finished UTC day is committed as `data/history/<date>.csv.gz` (about 250 KB): per item, the average lowest price, market value, units listed, estimated units sold and average sale price. The running day is kept in the Actions cache, not in git.
+
+`scan` uses the last 14 days of history automatically. It:
+- skips items that sold fewer than 1 unit/day (`--min-sold`),
+- prices the relist at the usual sale price (capped just under the next listing),
+- buys at most 3 days' worth of sales (`--max-days`),
+- adds **Sold/day** and **Usual price** columns.
+
+Run `git pull` before scanning to get the latest days. `--no-history` ignores it.
+
+**One-time setup:** in the repo's GitHub settings, under *Secrets and variables > Actions*, add `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET`. To start straight away, run the workflow from the *Actions* tab. Each run takes about a minute of Actions time, roughly 750 minutes a month.
 
 ## Auction house IDs (EU)
 
@@ -56,5 +74,6 @@ The other houses (111/114/117, 119/120/121, 123/124/125) belong to other ruleset
 - `wowah/api.py`: Blizzard API client (token, auction houses, items)
 - `wowah/market.py`: market value and flip detection
 - `wowah/items.py`: item names, cached in `data/items.json`
-- `wowah/cli.py`: the `scan` command
+- `wowah/history.py`: hourly snapshots rolled up into daily history
+- `wowah/cli.py`: the `scan` and `collect` commands
 - `tests/`: unit tests (`python -m unittest`)

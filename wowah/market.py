@@ -56,6 +56,8 @@ class Flip:
     sell_price: int      # unit price to list at
     profit: int          # after the destination AH cut; deposits not included
     dest_supply: int     # units already listed where you sell
+    sold_per_day: float | None = None   # from price history, when there is any
+    usual_price: int | None = None      # median recent sale price, from price history
 
     @property
     def roi(self) -> float:
@@ -89,28 +91,42 @@ def best_buy(levels: list[tuple[int, int]], resale_for_level, cut: float, min_ma
 
 
 def find_snipes(books: dict[str, Book], house: int, cut: float, min_margin: float,
-                min_remaining: int) -> list[Flip]:
-    """Listings far below the item's usual price in the same AH: buy them, relist just under the next floor."""
+                min_remaining: int, history: dict[str, dict] | None = None,
+                min_sold_per_day: float = 1.0, max_days_of_sales: float = 3.0) -> list[Flip]:
+    """Listings far below the item's usual price in the same AH: buy them, relist just under the next floor.
+
+    With price history, the resale price is capped at the usual sale price instead of today's market value, items that sell less than
+    min_sold_per_day are skipped, and you buy at most max_days_of_sales days' worth of sales.
+    """
     flips = []
     for book in books.values():
         levels = book.levels
         if len(levels) < 2:
             continue
         market = market_value(levels)
+        hist = None
+        max_units = None
+        if history:
+            hist = history.get(book.key)
+            if not hist or hist["sold_per_day"] < min_sold_per_day or not hist["price"]:
+                continue
+            market = hist["price"]  # the usual sale price beats today's listings, which the cheap ones can dominate
+            max_units = max(1, int(hist["sold_per_day"] * max_days_of_sales))
 
         def resale(i, levels=levels, market=market):
             # After buying levels 0..i, the new floor is level i+1; never price above market value.
             nxt = levels[i + 1][0] if i + 1 < len(levels) else market
             return min(market, nxt) - 1
 
-        found = best_buy(levels[:-1], resale, cut, min_margin)
+        found = best_buy(levels[:-1], resale, cut, min_margin, max_units=max_units)
         if not found:
             continue
         units, cost, price, profit = found
         remaining = book.quantity - units
         if remaining < min_remaining:
             continue
-        flips.append(Flip("snipe", book.key, book.item_id, house, house, units, cost, price, profit, remaining))
+        flips.append(Flip("snipe", book.key, book.item_id, house, house, units, cost, price, profit, remaining,
+                          hist["sold_per_day"] if hist else None, hist["price"] if hist else None))
     return flips
 
 

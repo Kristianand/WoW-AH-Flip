@@ -9,6 +9,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 OAUTH_URL = "https://oauth.battle.net/token"
 
@@ -41,13 +43,17 @@ class BlizzardApi:
                      "Content-Type": "application/x-www-form-urlencoded"},
             method="POST",
         )
-        data = self._send(req)
+        data = self._send_json(req)
         self._token = data["access_token"]
         self._token_expires = time.time() + int(data.get("expires_in", 3600))
         return self._token
 
     def get(self, path: str, namespace: str, retries: int = 3, game: str = "forever") -> dict:
         """GET a path; namespace is e.g. 'dynamic' or 'static' (expanded to '<ns>-<game>-<region>')."""
+        return self.get_with_headers(path, namespace, retries, game)[0]
+
+    def get_with_headers(self, path: str, namespace: str, retries: int = 3,
+                         game: str = "forever") -> tuple[dict, dict]:
         query = urllib.parse.urlencode({"locale": self.locale})
         req = urllib.request.Request(
             f"{self.base}{path}?{query}",
@@ -64,11 +70,14 @@ class BlizzardApi:
                 time.sleep(2 ** attempt)
         raise AssertionError("unreachable")
 
+    def _send_json(self, req: urllib.request.Request) -> dict:
+        return self._send(req)[0]
+
     @staticmethod
-    def _send(req: urllib.request.Request) -> dict:
+    def _send(req: urllib.request.Request) -> tuple[dict, dict]:
         try:
             with urllib.request.urlopen(req, timeout=120) as resp:
-                return json.load(resp)
+                return json.load(resp), dict(resp.headers)
         except urllib.error.HTTPError as err:
             raise ApiError(f"HTTP {err.code} for {req.full_url}: {err.read()[:200]!r}") from err
 
@@ -79,10 +88,16 @@ class BlizzardApi:
 
         The ruleset in the path must exist but does not filter: every EU ruleset lists the same houses.
         """
+        return self.auction_house_snapshot(house_id, ruleset_id)[0]
+
+    def auction_house_snapshot(self, house_id: int, ruleset_id: int = 1) -> tuple[list[dict], datetime]:
+        """Listings plus the time Blizzard last updated them (from the Last-Modified header)."""
         base = f"/data/wow/ruleset/{ruleset_id}/auctions/{house_id}"
-        items = self.get(base, "dynamic").get("auctions", [])
+        items, headers = self.get_with_headers(base, "dynamic")
         commodities = self.get(base + "/commodities", "dynamic").get("auctions", [])
-        return normalise(items, commodities)
+        modified = headers.get("Last-Modified") or headers.get("last-modified")
+        when = parsedate_to_datetime(modified) if modified else datetime.now(timezone.utc)
+        return normalise(items.get("auctions", []), commodities), when
 
     def item(self, item_id: int) -> dict:
         """Item data; some old items are missing from the Forever namespace, so fall back to Classic's."""
@@ -101,15 +116,15 @@ def item_key(item: dict) -> str:
 
 
 def normalise(items: list[dict], commodities: list[dict]) -> list[dict]:
-    """Turn raw listings into {key, item_id, unit_price, quantity}; drop bid-only listings."""
+    """Turn raw listings into {id, key, item_id, unit_price, quantity, time_left}; drop bid-only listings."""
     out = []
     for a in items:
         if not a.get("buyout"):
             continue
         qty = a.get("quantity", 1) or 1
-        out.append({"key": item_key(a["item"]), "item_id": a["item"]["id"],
-                    "unit_price": a["buyout"] // qty, "quantity": qty})
+        out.append({"id": a.get("id"), "key": item_key(a["item"]), "item_id": a["item"]["id"],
+                    "unit_price": a["buyout"] // qty, "quantity": qty, "time_left": a.get("time_left")})
     for a in commodities:
-        out.append({"key": item_key(a["item"]), "item_id": a["item"]["id"],
-                    "unit_price": a["unit_price"], "quantity": a["quantity"]})
+        out.append({"id": a.get("id"), "key": item_key(a["item"]), "item_id": a["item"]["id"],
+                    "unit_price": a["unit_price"], "quantity": a["quantity"], "time_left": a.get("time_left")})
     return out

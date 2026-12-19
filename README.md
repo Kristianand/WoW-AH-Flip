@@ -74,7 +74,7 @@ The other houses (111/114/117, 119/120/121, 123/124/125) belong to other ruleset
 
 - `wowah/api.py`: Blizzard API client (token, auction houses, items)
 - `wowah/market.py`: market value and flip detection
-- `wowah/items.py`: item names, cached in `data/items.json`
+- `wowah/items.py`: item names, cached in `data/items.json`. New Forever items that Blizzard's API has no data for are named from RankedBoost's item index.
 - `wowah/history.py`: hourly snapshots rolled up into daily history
 - `wowah/cli.py`: the `scan` and `collect` commands
 - `tests/`: unit tests (`python -m unittest`)

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -13,6 +15,37 @@ CACHE = Path(__file__).resolve().parent.parent / "data" / "items.json"
 
 def load_cache() -> dict[str, dict]:
     return json.loads(CACHE.read_text()) if CACHE.exists() else {}
+
+
+RANKEDBOOST_PAGE = "https://rankedboost.com/world-of-warcraft/forever/items/"
+QUALITIES = {0: "POOR", 1: "COMMON", 2: "UNCOMMON", 3: "RARE", 4: "EPIC", 5: "LEGENDARY"}
+
+
+def rankedboost_names(item_ids: set[int]) -> dict[int, dict]:
+    """Fallback for new Forever items Blizzard's API has no data for: RankedBoost's item index.
+
+    Its file name changes when the site updates, so it is read from the items page each time.
+    Returns {} on any failure.
+    """
+    def get(url: str) -> bytes:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return resp.read()
+
+    try:
+        page = get(RANKEDBOOST_PAGE).decode("utf-8", "replace")
+        match = re.search(r'"index":"([^"]+\.json)"', page)
+        if not match:
+            return {}
+        index = json.loads(get("https://rankedboost.com" + match.group(1).replace("\\/", "/")))
+    except Exception:
+        return {}
+    out = {}
+    for row in index.get("rows", []):
+        # Rows start [item_id, name, quality, ...].
+        if isinstance(row, list) and len(row) > 2 and row[0] in item_ids:
+            out[row[0]] = {"name": row[1], "quality": QUALITIES.get(row[2], ""), "source": "rankedboost"}
+    return out
 
 
 def names(api: BlizzardApi, item_ids: set[int]) -> dict[int, str]:
@@ -28,10 +61,16 @@ def names(api: BlizzardApi, item_ids: set[int]) -> dict[int, str]:
             return item_id, None
 
     if missing:
+        unknown = set()
         with ThreadPoolExecutor(max_workers=8) as pool:
             for item_id, info in pool.map(fetch, missing):
                 if info:
                     cache[str(item_id)] = info
+                else:
+                    unknown.add(item_id)
+        if unknown:
+            for item_id, info in rankedboost_names(unknown).items():
+                cache[str(item_id)] = info
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         CACHE.write_text(json.dumps(dict(sorted(cache.items(), key=lambda kv: int(kv[0]))), indent=0) + "\n")
     return {i: cache.get(str(i), {}).get("name", f"item {i}") for i in item_ids}

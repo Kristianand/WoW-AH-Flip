@@ -294,5 +294,15 @@
 "279964": {
 "name": "Greenhouse",
 "quality": "COMMON"
+},
+"287035": {
+"name": "Demon Worshipper's Necklace",
+"quality": "RARE",
+"source": "rankedboost"
+},
+"287068": {
+"name": "Excavated Dagger",
+"quality": "RARE",
+"source": "rankedboost"
 }
 }

@@ -395,6 +395,22 @@ def save_watch(conn: sqlite3.Connection, updated: datetime, result: dict, keys: 
     return len(rows)
 
 
+def _dedupe_gaps(conn: sqlite3.Connection) -> None:
+    """Drop filled hours that duplicate an earlier filled hour or a stored snapshot (within 30 minutes)."""
+    real = [datetime.fromisoformat(t) for (t,) in conn.execute("SELECT ts FROM snapshots")]
+    kept, drop = [], []
+    for (ts,) in conn.execute("SELECT ts FROM gap_hours ORDER BY ts").fetchall():
+        t = datetime.fromisoformat(ts)
+        if any(abs((t - o).total_seconds()) < 1800 for o in kept + real):
+            drop.append(ts)
+        else:
+            kept.append(t)
+    if drop:
+        with conn:
+            conn.executemany("DELETE FROM gap_hours WHERE ts = ?", [(t,) for t in drop])
+            conn.executemany("DELETE FROM gap_items WHERE ts = ?", [(t,) for t in drop])
+
+
 def fill_gaps(conn: sqlite3.Connection, tk_ts: datetime, tk_items: dict[int, dict], watch_ids: set[int]) -> list[str]:
     """Fill hours that no run collected, from tk.gg's last 24 hours, so the history has no holes.
 
@@ -408,16 +424,17 @@ def fill_gaps(conn: sqlite3.Connection, tk_ts: datetime, tk_items: dict[int, dic
     if not first or not tk_items:
         return []
     first = datetime.fromisoformat(first)
-    snaps = [datetime.fromisoformat(ts) for (ts,) in conn.execute(
-        "SELECT ts FROM snapshots WHERE ts >= ?", ((tk_ts - timedelta(hours=25)).isoformat(),))]
+    _dedupe_gaps(conn)
+    since = ((tk_ts - timedelta(hours=25)).isoformat(),)
+    snaps = [datetime.fromisoformat(ts) for (ts,) in conn.execute("SELECT ts FROM snapshots WHERE ts >= ?", since)]
+    # tk.gg's hour times move by a few seconds between runs: an hour filled earlier counts if within 30 minutes.
+    snaps += [datetime.fromisoformat(ts) for (ts,) in conn.execute("SELECT ts FROM gap_hours WHERE ts >= ?", since)]
     filled = []
     for k in range(1, 24):
         hour = tk_ts - timedelta(hours=k)
         if hour <= first or any(abs((s - hour).total_seconds()) < 1800 for s in snaps):
             continue
         ts = hour.isoformat()
-        if conn.execute("SELECT 1 FROM gap_hours WHERE ts = ?", (ts,)).fetchone():
-            continue
         i = 23 - k
         rows, units, value, items = [], 0, 0, 0
         for item_id, t in tk_items.items():

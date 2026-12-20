@@ -95,7 +95,7 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 100, days: i
                "subclass": cat.get(i, (None, None))[1]}
               for key, i, u, c, v, mp in conn.execute(
                   "SELECT key, item_id, units, cost, vendor, max_price FROM vendor_flips "
-                  "WHERE ts = (SELECT MAX(ts) FROM vendor_flips) ORDER BY vendor * units - cost DESC")]
+                  "WHERE ts = ? ORDER BY vendor * units - cost DESC", (latest,))]
 
     items, item_history = _item_pages(conn, names, flips, keys, now, per_day, since_day, hours_days)
 

@@ -62,6 +62,13 @@ class ScheduleTest(unittest.TestCase):
         filled = db.fill_gaps(self.conn, now, tk, {5})
         self.assertEqual(sorted(filled), [(now - timedelta(hours=2)).isoformat(), (now - timedelta(hours=1)).isoformat()])
         self.assertEqual(db.fill_gaps(self.conn, now, tk, {5}), [])          # only once
+        later = now + timedelta(seconds=7)                                    # tk.gg's next hour, a few seconds off
+        self.assertEqual(db.fill_gaps(self.conn, later, {}, {5}), [])
+        self.assertEqual(db.fill_gaps(self.conn, later, tk, {5}), [])
+        dup = (now - timedelta(hours=1) + timedelta(seconds=7)).isoformat()   # an old duplicate is removed
+        self.conn.execute("INSERT INTO gap_hours VALUES (?,?,?,?)", (dup, 1, 9, 9))
+        db.fill_gaps(self.conn, later, tk, {5})
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM gap_hours").fetchone()[0], 2)
         self.assertEqual(self.conn.execute("SELECT items, sold_units, sold_value FROM gap_hours ORDER BY ts").fetchall(),
                          [(1, 4, 360), (0, 0, 0)])
         db.save_items(self.conn, {"5": {"name": "Runecloth", "quality": "COMMON"}})

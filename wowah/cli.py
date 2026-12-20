@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import db, risk, sources
+from . import db, risk, sources, strategies
 from .api import BlizzardApi
 from .export import export
 from .items import blizzard_vendor_prices, load_cache, names
@@ -231,9 +231,11 @@ def collect(args) -> int:
         print(f"stored {len(flips)} flips")
         watched = db.watch_keys(conn, updated)
         print(f"hourly item history: {db.save_watch(conn, updated, result, watched)} items")
+        staples = strategies.staple_keys(conn, updated)
+        print(f"staples history: {strategies.save_staples(conn, updated, result, staples)} items")
         if tk and tk.get("ts"):
             gaps = db.fill_gaps(conn, datetime.fromtimestamp(tk["ts"] / 1000, timezone.utc), tk["items"],
-                                {int(k) for k in watched if ":" not in k})
+                                {int(k) for k in watched | staples if ":" not in k})
             if gaps:
                 print(f"filled {len(gaps)} missed hour(s) from tk.gg: {', '.join(gaps)}")
 
@@ -288,8 +290,12 @@ def vendor_check(args) -> int:
         except Exception as err:  # noqa: BLE001 - one bad item must not stop the check
             return item_id, {"error": str(err)[:80]}
 
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        found = dict(pool.map(fetch, ids))
+    found, started = {}, time.time()
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        for n, (item_id, info) in enumerate(pool.map(fetch, ids), 1):
+            found[item_id] = info
+            if n % 1000 == 0:
+                print(f"{n} of {len(ids)} items checked in {time.time() - started:.0f}s", flush=True)
     rows = {}
     for i in ids:
         t = tk["items"].get(i, {})

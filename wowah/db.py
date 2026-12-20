@@ -36,6 +36,7 @@ KEEP_HOURLY = timedelta(days=3)
 KEEP_FLIPS = timedelta(days=14)
 KEEP_WATCH = timedelta(days=14)
 KEEP_EXTERNAL = timedelta(days=30)
+KEEP_GAPS = timedelta(days=120)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS snapshots (
@@ -226,8 +227,9 @@ def prune(conn: sqlite3.Connection, now: datetime, today: str) -> None:
     conn.execute("DELETE FROM flips WHERE ts < ?", ((now - KEEP_FLIPS).isoformat(),))
     conn.execute("DELETE FROM watch WHERE ts < ?", ((now - KEEP_WATCH).isoformat(),))
     conn.execute("DELETE FROM vendor_flips WHERE ts < ?", ((now - KEEP_FLIPS).isoformat(),))
-    conn.execute("DELETE FROM gap_hours WHERE ts < ?", ((now - KEEP_WATCH).isoformat(),))
-    conn.execute("DELETE FROM gap_items WHERE ts < ?", ((now - KEEP_WATCH).isoformat(),))
+    # Filled hours are kept as long as the staples' hourly history (strategies.KEEP_STAPLES), which uses them.
+    conn.execute("DELETE FROM gap_hours WHERE ts < ?", ((now - KEEP_GAPS).isoformat(),))
+    conn.execute("DELETE FROM gap_items WHERE ts < ?", ((now - KEEP_GAPS).isoformat(),))
     conn.execute("DELETE FROM daily WHERE day < ? AND sold_units = 0", (today,))
     conn.execute("DELETE FROM external WHERE day < ?", (local(now - KEEP_EXTERNAL).date().isoformat(),))
     # TSM's region figures move slowly and only the latest day is used: keep two days of them.

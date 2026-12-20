@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import db
+from . import db, strategies
 from .timezone import local
 
 
@@ -100,7 +100,8 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 100, days: i
     items, item_history = _item_pages(conn, names, flips, keys, now, per_day, since_day, hours_days)
 
     out = {"snapshots": snapshots, "flips": flips, "top_sellers": sellers, "item_daily": daily, "checks": checks,
-           "items": items, "item_history": item_history, "vendor_flips": vendor}
+           "items": items, "item_history": item_history, "vendor_flips": vendor,
+           "strategies": strategies.export_rows(conn, now, names, cat)}
     for name, rows in out.items():
         (folder / f"{name}.json").write_text(json.dumps(rows, separators=(",", ":")))
     (folder / "meta.json").write_text(json.dumps({"updated_local": _local(latest), "updated_utc": latest}))

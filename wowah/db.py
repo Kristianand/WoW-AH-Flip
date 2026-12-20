@@ -11,6 +11,7 @@ Sales are estimates (see sales_between): a listing that shrank was bought; one t
 or VERY_LONG time left, priced at or below the cheapest surviving listing, most likely sold.
 external   per day and source, sales figures from auctionhouse.tk.gg ("tk") and TSM via Umbral Market ("tsm")
 checks     per snapshot and source, how many items matched our prices exactly
+auctionator  lowest prices from your own Auctionator scans, saved from the dashboard (data/auctionator/*.json)
 Days are in the local time zone (wowah.timezone).
 """
 
@@ -19,7 +20,7 @@ from __future__ import annotations
 import sqlite3
 import statistics
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .market import build_books, market_value
@@ -72,6 +73,14 @@ CREATE TABLE IF NOT EXISTS checks (
     ts TEXT NOT NULL, source TEXT NOT NULL, source_ts TEXT, compared INTEGER NOT NULL,
     same_price INTEGER NOT NULL, same_qty INTEGER NOT NULL,
     PRIMARY KEY (ts, source)
+);
+CREATE TABLE IF NOT EXISTS auctionator_scans (
+    scan_ts TEXT PRIMARY KEY,     -- when Auctionator.lua was saved (after a full scan and /reload), UTC ISO
+    realm TEXT, scan_day INTEGER, items INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS auctionator (
+    scan_ts TEXT NOT NULL, item_id INTEGER NOT NULL, price INTEGER NOT NULL,   -- lowest price in that scan, copper
+    PRIMARY KEY (scan_ts, item_id)
 );
 CREATE INDEX IF NOT EXISTS hourly_key ON hourly (key, ts);
 CREATE INDEX IF NOT EXISTS daily_key ON daily (key, day);
@@ -209,6 +218,20 @@ def save_check(conn: sqlite3.Connection, updated: datetime, source: str, source_
     with conn:
         conn.execute("INSERT OR REPLACE INTO checks VALUES (?,?,?,?,?,?)",
                      (updated.isoformat(), source, source_ts, compared, same_price, same_qty))
+
+
+def import_auctionator(conn: sqlite3.Connection, scan: dict) -> bool:
+    """Store one saved Auctionator scan (as the dashboard saves it). Returns False if it was already stored."""
+    ts = datetime.fromtimestamp(scan["fileSaved"] / 1000, timezone.utc).isoformat()
+    if conn.execute("SELECT 1 FROM auctionator_scans WHERE scan_ts = ?", (ts,)).fetchone():
+        return False
+    prices = scan.get("prices") or {}
+    with conn:
+        conn.execute("INSERT INTO auctionator_scans VALUES (?,?,?,?)",
+                     (ts, scan.get("realm"), scan.get("scanDay"), len(prices)))
+        conn.executemany("INSERT INTO auctionator VALUES (?,?,?)",
+                         [(ts, int(i), int(p)) for i, p in prices.items()])
+    return True
 
 
 def external_latest(conn: sqlite3.Connection, source: str) -> dict[str, dict]:

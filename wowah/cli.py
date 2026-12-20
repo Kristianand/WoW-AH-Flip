@@ -179,6 +179,11 @@ def collect(args) -> int:
         with gzip.open(prev_path, "wt") as fh:
             json.dump({"updated": updated.isoformat(), "listings": [{k: a[k] for k in keep} for a in listings]},
                       fh, separators=(",", ":"))
+    folder = Path(args.auctionator)
+    if folder.is_dir():
+        new = sum(db.import_auctionator(conn, json.loads(f.read_text())) for f in sorted(folder.glob("*.json")))
+        if new:
+            print(f"imported {new} Auctionator scan(s)")
     if args.export:
         # Name the best sellers too, so the dashboard shows names, not IDs.
         top = {i for (i,) in conn.execute(
@@ -231,6 +236,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--db", default=str(db.DEFAULT_DB))
     c.add_argument("--state", default=str(ROOT_STATE), help="folder for the previous snapshot")
     c.add_argument("--export", help="also write the dashboard files to this folder")
+    c.add_argument("--auctionator", default=str(DATA / "auctionator"),
+                   help="folder of Auctionator scans saved from the dashboard, imported if new")
     for a in s._actions:  # same flip settings as scan
         if a.dest in ("cut", "min_margin", "min_profit", "min_remaining", "min_sold", "max_days", "max_roi",
                       "deep_supply", "history_days"):

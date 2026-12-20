@@ -46,6 +46,10 @@ Useful options (`python -m wowah scan --help` lists them all):
 
 The **Collect prices** workflow (`.github/workflows/collect.yml`) runs every hour at :07 on GitHub Actions (Blizzard publishes at about :02). It downloads the Horde AH and compares it with the previous hour. A listing that shrank was bought. One that disappeared with LONG or VERY_LONG time left counts as **likely sold** only if it was priced at or below the cheapest listing of that item still up (and at most 3x its usual sale price); pricier ones that vanish were most likely cancelled. Sales are still estimates.
 
+### Your Auctionator scans
+
+On the dashboard, pick `WTF/Account/<account>/SavedVariables/Auctionator.lua` after an Auctionator Full Scan and `/reload`. The page re-judges each flip against the lowest price in that scan (Buy / Skip) and saves the scan to the dashboard's own data. The scheduled dashboard refresh copies new scans into `data/auctionator/`, and the next hourly run imports them into the `auctionator_scans` and `auctionator` tables (lowest price per item per scan).
+
 ### Second sources
 
 Each run also reads two free sites built on the same Blizzard snapshots (no key; at most one request per house per hour, as they ask):

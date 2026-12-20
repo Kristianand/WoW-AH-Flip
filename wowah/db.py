@@ -11,6 +11,7 @@ Sales are estimates (see sales_between): a listing that shrank was bought; one t
 or VERY_LONG time left, priced at or below the cheapest surviving listing, most likely sold.
 external   per day and source, sales figures from auctionhouse.tk.gg ("tk") and TSM via Umbral Market ("tsm")
 checks     per snapshot and source, how many items matched our prices exactly
+item_info  class, subclass, slot, quality and levels per item (Umbral's IDs, named by tk.gg; item_classes maps them)
 auctionator  lowest prices from your own Auctionator scans, saved from the dashboard (data/auctionator/*.json)
 Days are in the local time zone (wowah.timezone).
 """
@@ -81,6 +82,14 @@ CREATE TABLE IF NOT EXISTS auctionator_scans (
 CREATE TABLE IF NOT EXISTS auctionator (
     scan_ts TEXT NOT NULL, item_id INTEGER NOT NULL, price INTEGER NOT NULL,   -- lowest price in that scan, copper
     PRIMARY KEY (scan_ts, item_id)
+);
+CREATE TABLE IF NOT EXISTS item_info (
+    item_id INTEGER PRIMARY KEY, class_id INTEGER, subclass_id INTEGER, class TEXT, subclass TEXT,
+    inv_type INTEGER, quality TEXT, ilvl INTEGER, req_level INTEGER, source TEXT, updated TEXT
+);
+CREATE TABLE IF NOT EXISTS item_classes (
+    class_id INTEGER NOT NULL, subclass_id INTEGER NOT NULL, class TEXT, subclass TEXT,
+    PRIMARY KEY (class_id, subclass_id)
 );
 CREATE INDEX IF NOT EXISTS hourly_key ON hourly (key, ts);
 CREATE INDEX IF NOT EXISTS daily_key ON daily (key, day);
@@ -232,6 +241,23 @@ def import_auctionator(conn: sqlite3.Connection, scan: dict) -> bool:
         conn.executemany("INSERT INTO auctionator VALUES (?,?,?)",
                          [(ts, int(i), int(p)) for i, p in prices.items()])
     return True
+
+
+def save_item_info(conn: sqlite3.Connection, updated: datetime, info: dict, names: dict) -> None:
+    """Store item categories (see sources.item_info) and the class ID to name table."""
+    ts = updated.isoformat()
+    with conn:
+        conn.executemany("INSERT OR REPLACE INTO item_classes VALUES (?,?,?,?)",
+                         [(c, s, n[0], n[1]) for (c, s), n in names.items() if c is not None and s is not None])
+        conn.executemany("INSERT OR REPLACE INTO item_info VALUES (?,?,?,?,?,?,?,?,?,?,?)", [
+            (i, v["class_id"], v["subclass_id"], v["class"], v["subclass"], v["inv_type"], v["quality"], v["ilvl"],
+             v["req_level"], v["source"], ts) for i, v in info.items()])
+        conn.executemany("INSERT OR IGNORE INTO items (item_id, name) VALUES (?, ?)",
+                         [(i, v["name"]) for i, v in info.items() if v.get("name")])
+
+
+def class_names(conn: sqlite3.Connection) -> dict:
+    return {(c, s): (a, b) for c, s, a, b in conn.execute("SELECT class_id, subclass_id, class, subclass FROM item_classes")}
 
 
 def external_latest(conn: sqlite3.Connection, source: str) -> dict[str, dict]:

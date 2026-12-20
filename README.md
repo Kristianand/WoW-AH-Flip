@@ -57,6 +57,8 @@ Each run also reads two free sites built on the same Blizzard snapshots (no key;
 - [auctionhouse.tk.gg](https://auctionhouse.tk.gg/data/): its last-24-hour sales per item fill in Sold/day and usual price for plain items until our own history covers 3 days.
 - [Umbral Market](https://umbralmarket.com/forever/developers): TSM's region sale rate, shown next to each flip. Its terms require a visible "Data by Umbral Market" link wherever the data is shown.
 
+Item categories come from both: Umbral gives Blizzard's numeric class and subclass IDs (plus slot, quality and levels), tk.gg the names. Items both list build the ID-to-name table (`item_classes`; majority wins where they disagree), which then names every item in `item_info`, including those tk.gg has as "Unknown". Flips and best sellers are exported with their class and subclass.
+
 Every run checks both against Blizzard's data (same lowest price and quantity per item) and stores the result in the `checks` table. If either site is down the run carries on without it.
 
 Everything goes into an SQLite database, `wowah.db.gz`, kept as an asset of the repo's **database** release, not in git:

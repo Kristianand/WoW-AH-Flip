@@ -40,5 +40,24 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(sources.blend(ours, tk)["5"]["sold_per_day"], 2.0)
 
 
+    def test_item_info_names_umbral_ids_from_tk_and_fills_unknowns(self):
+        um = {"1": {"item_id": 1, "cls": 4, "sub": 1, "inv": 5, "q": 1, "ilvl": 10, "req": 5, "name": "Shirt"},
+              "1:7": {"item_id": 1, "cls": 4, "sub": 1, "inv": 5, "q": 1, "ilvl": 10, "req": 5, "name": "Shirt"},
+              "2": {"item_id": 2, "cls": 4, "sub": 1, "inv": 16, "q": 2, "ilvl": 20, "req": 15, "name": "Cloak"},
+              "3": {"item_id": 3, "cls": 4, "sub": 1, "inv": 7, "q": 2, "ilvl": 20, "req": 15, "name": None},
+              "4": {"item_id": 4, "cls": 7, "sub": 5, "inv": 0, "q": 1, "ilvl": 1, "req": 0, "name": "Cloth"}}
+        tk = {1: {"cls": "Armor", "sub": "Cloth"}, 2: {"cls": "Armor", "sub": "Cloth"},
+              3: {"cls": "Unknown", "sub": None, "name": "Pants"}, 5: {"cls": "Recipe", "sub": "Cooking", "q": "COMMON"}}
+        info, names, chk = sources.item_info(tk, um)
+        self.assertEqual(names, {(4, 1): ("Armor", "Cloth")})
+        self.assertEqual((info[3]["class"], info[3]["subclass"], info[3]["name"]), ("Armor", "Cloth", "Pants"))
+        self.assertIsNone(info[4]["class"])           # no pair seen in both sources yet
+        self.assertEqual(info[5]["class"], "Recipe")  # tk.gg only
+        self.assertEqual(info[2]["quality"], "UNCOMMON")
+        self.assertEqual(chk, {"compared": 2, "conflicts": 0, "pairs": 1})
+        info, _, _ = sources.item_info(tk, um, {(7, 5): ("Trade Goods", "Cloth")})
+        self.assertEqual(info[4]["class"], "Trade Goods")  # from the stored table
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -45,6 +45,7 @@ def tk_market(region: str, house: int) -> dict | None:
         o = it["o"]
         vol, value, hours = o[f["vol24"]], o[f["value24"]], o[f["flowHours"]]
         items[it["id"]] = {
+            "cls": it.get("cls"), "sub": it.get("sub"), "q": it.get("q"), "lvl": it.get("lvl"), "name": it.get("name"),
             "ask": o[f["ask"]], "listed": o[f["listed"]],
             "sold_per_day": vol * 24 / hours if vol is not None and hours else None,
             "avg_sale": value // vol if vol and value else None,
@@ -74,7 +75,9 @@ def umbral_house(region: str, house: int) -> dict | None:
     for r in d["rows"]:
         key = str(r[f["id"]]) + (f":{r[f['bkey']]}" if r[f["bkey"]] else "")
         avg = r[f["avg_sale"]]
-        items[key] = {"item_id": r[f["id"]], "minp": r[f["minp"]], "qty": r[f["qty"]],
+        items[key] = {"item_id": r[f["id"]], "minp": r[f["minp"]], "qty": r[f["qty"]], "name": r[f["name"]],
+                      "cls": r[f["cls"]], "sub": r[f["sub"]], "inv": r[f["inv"]], "q": r[f["q"]],
+                      "ilvl": r[f["ilvl"]], "req": r[f["req"]],
                       "sold_per_day": r[f["sold_per_day"]], "sale_rate": r[f["sale_rate"]],
                       "avg_sale": int(avg) if avg else None}
     return {"ts": d.get("scanned") or d.get("ts"), "items": items}
@@ -116,3 +119,50 @@ def blend(ours: dict[str, dict], tk_items: dict | None, min_days: float = 3.0) -
 def tk_from_db(rows: dict[str, dict]) -> dict:
     """Stored tk.gg rows (db.external_latest) in the shape blend() takes."""
     return {int(k): {"sold_per_day": r["sold_per_day"], "avg_sale": r["avg_sale"]} for k, r in rows.items()}
+
+
+QUALITY = {0: "POOR", 1: "COMMON", 2: "UNCOMMON", 3: "RARE", 4: "EPIC", 5: "LEGENDARY", 6: "ARTIFACT", 7: "HEIRLOOM"}
+
+
+def item_info(tk_items: dict | None, um_items: dict | None, known_names: dict | None = None):
+    """Line up item categories from both sources.
+
+    Umbral gives Blizzard's numeric class and subclass IDs, tk.gg their names. Items both list build an
+    ID-to-name table (majority wins where they disagree), which then names every item Umbral lists, including
+    those tk.gg has as "Unknown". Returns (info per item ID, names per (class_id, subclass_id), check counts).
+    """
+    tk_items, um_items = tk_items or {}, um_items or {}
+    um = {}
+    for v in um_items.values():
+        um.setdefault(v["item_id"], v)
+    votes: dict = {}
+    for i, u in um.items():
+        t = tk_items.get(i)
+        if t and t.get("cls") and t["cls"] != "Unknown" and u.get("cls") is not None:
+            pair = (u["cls"], u["sub"])
+            votes.setdefault(pair, {}).setdefault((t["cls"], t["sub"]), 0)
+            votes[pair][(t["cls"], t["sub"])] += 1
+    names = {pair: max(v.items(), key=lambda kv: kv[1])[0] for pair, v in votes.items()}
+    for pair, n in (known_names or {}).items():
+        names.setdefault(pair, n)
+    conflicts = sum(sum(v.values()) - max(v.values()) for v in votes.values())
+    compared = sum(sum(v.values()) for v in votes.values())
+
+    info = {}
+    for i, u in um.items():
+        pair = (u.get("cls"), u.get("sub"))
+        cls, sub = names.get(pair, (None, None))
+        q = u.get("q")
+        info[i] = {"class_id": pair[0], "subclass_id": pair[1], "class": cls, "subclass": sub,
+                   "inv_type": u.get("inv"), "quality": QUALITY.get(q, q) if isinstance(q, int) else q,
+                   "ilvl": u.get("ilvl"), "req_level": u.get("req"), "name": u.get("name"), "source": "umbral"}
+    for i, t in tk_items.items():
+        if i in info:
+            if not info[i]["name"] and t.get("name"):
+                info[i]["name"] = t["name"]
+            continue
+        known = t.get("cls") and t["cls"] != "Unknown"
+        info[i] = {"class_id": None, "subclass_id": None, "class": t["cls"] if known else None,
+                   "subclass": t["sub"] if known else None, "inv_type": None, "quality": t.get("q"),
+                   "ilvl": t.get("lvl"), "req_level": None, "name": t.get("name"), "source": "tk"}
+    return info, names, {"compared": compared, "conflicts": conflicts, "pairs": len(names)}

@@ -17,6 +17,7 @@ def _local(ts: str) -> str:
 def export(conn: sqlite3.Connection, folder: Path, top_items: int = 60, days: int = 14) -> dict[str, int]:
     folder.mkdir(parents=True, exist_ok=True)
     names = dict(conn.execute("SELECT item_id, name FROM items"))
+    cat = {i: (c, sc) for i, c, sc in conn.execute("SELECT item_id, class, subclass FROM item_info")}
     latest = conn.execute("SELECT MAX(ts) FROM snapshots").fetchone()[0]
     if not latest:
         raise SystemExit("the database has no snapshots yet")
@@ -35,7 +36,8 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 60, days: in
               "list_at_gold": round(p / 10000, 4), "profit_gold": round(pr / 10000, 2), "roi": roi,
               "listed": li, "sold_per_day": None if spd is None else round(spd, 1),
               "usual_price_gold": None if up is None else round(up / 10000, 4),
-              "tsm_sale_rate": None if sr is None else round(sr, 3)}
+              "tsm_sale_rate": None if sr is None else round(sr, 3),
+              "class": cat.get(i, (None, None))[0], "subclass": cat.get(i, (None, None))[1]}
              for r, key, i, name, u, c, p, pr, roi, li, spd, up, sr in conn.execute(
                  "SELECT rank, key, item_id, name, units, cost, sell_price, profit, roi, listed, sold_per_day, "
                  "usual_price, sale_rate FROM flips WHERE ts = (SELECT MAX(ts) FROM flips) ORDER BY rank")]
@@ -48,7 +50,8 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 60, days: in
         (since_day, top_items)).fetchall()
     sellers = [{"item": names.get(i) or f"item {i}", "item_id": i, "variant": key.partition(":")[2],
                 "sold_per_day": round(s * per_day, 1), "gold_per_day": round(v * per_day / 10000, 2),
-                "avg_sale_gold": round(v / s / 10000, 4)} for key, i, s, v in top]
+                "avg_sale_gold": round(v / s / 10000, 4),
+                "class": cat.get(i, (None, None))[0], "subclass": cat.get(i, (None, None))[1]} for key, i, s, v in top]
 
     keys = [t[0] for t in top]
     daily = []

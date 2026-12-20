@@ -160,6 +160,13 @@ def collect(args) -> int:
             db.save_external(conn, updated, "tsm", {k: v for k, v in um["items"].items()
                                                     if v["sold_per_day"] is not None or v["sale_rate"] is not None})
 
+        if tk or um:
+            info, cnames, chk = sources.item_info(tk["items"] if tk else None, um["items"] if um else None,
+                                                  db.class_names(conn))
+            db.save_item_info(conn, updated, info, cnames)
+            print(f"categories: {len(info)} items; {chk['compared']} compared across both sources, "
+                  f"{chk['conflicts']} disagreed on subclass (majority kept), {chk['pairs']} class/subclass pairs")
+
         history = sources.blend(db.history(conn, args.history_days),
                                 {i: t for i, t in tk["items"].items()} if tk else
                                 sources.tk_from_db(db.external_latest(conn, "tk")))

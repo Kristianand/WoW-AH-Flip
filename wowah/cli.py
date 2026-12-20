@@ -267,6 +267,48 @@ def export_cmd(args) -> int:
     return 0
 
 
+def vendor_check(args) -> int:
+    """Blizzard's Forever vendor price for every item on the AH, compared with tk.gg's and with prices checked
+    in game. Writes args.out (JSON) and prints a summary."""
+    from concurrent.futures import ThreadPoolExecutor
+    from .api import ApiError
+    from .vendor import CONFIRMED
+
+    tk = sources.tk_market(args.region, args.house)
+    if not tk:
+        print("tk.gg unavailable: no item list")
+        return 1
+    ids = sorted(set(tk["items"]) | set(CONFIRMED))
+    api = BlizzardApi(region=args.region)
+    api.token()
+
+    def fetch(item_id: int):
+        try:
+            d = api.get(f"/data/wow/item/{item_id}", "static")
+            return item_id, {"name": d.get("name"), "sell": d.get("sell_price"), "buy": d.get("purchase_price")}
+        except ApiError as err:
+            return item_id, {"error": str(err)[:80]}
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        found = dict(pool.map(fetch, ids))
+    rows = {}
+    for i in ids:
+        t = tk["items"].get(i, {})
+        rows[i] = {"name": found[i].get("name") or t.get("name"), "blizzard": found[i].get("sell"),
+                   "tk": t.get("vendor"), "in_game": CONFIRMED.get(i), "error": found[i].get("error")}
+    Path(args.out).write_text(json.dumps(rows, separators=(",", ":")))
+    have = [r for r in rows.values() if r["blizzard"] is not None]
+    print(f"items: {len(rows)}; with a Blizzard Forever vendor price: {len(have)}; "
+          f"missing from Forever data: {sum(1 for r in rows.values() if r['error'])}")
+    print(f"Blizzard equals tk.gg: {sum(1 for r in have if r['blizzard'] == r['tk'])}; "
+          f"differs: {sum(1 for r in have if r['tk'] is not None and r['blizzard'] != r['tk'])}")
+    for i, price in sorted(CONFIRMED.items()):
+        r = rows[i]
+        print(f"in game check {i} {r['name']}: in game {price}c, Blizzard {r['blizzard']}c, tk.gg {r['tk']}c, "
+              f"{'MATCH' if r['blizzard'] == price else 'MISMATCH'}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="wowah", description="WoW: Forever auction house flip finder")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -317,5 +359,10 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--db", default=str(db.DEFAULT_DB))
     e.add_argument("--out", default="dashboard")
 
+    v = sub.add_parser("vendor-check", help="compare Blizzard's Forever vendor prices with tk.gg's and in-game ones")
+    v.add_argument("--region", default="eu")
+    v.add_argument("--house", type=int, default=113)
+    v.add_argument("--out", default="vendor_prices.json")
+
     args = p.parse_args(argv)
-    return {"collect": collect, "export": export_cmd, "scan": scan}[args.cmd](args)
+    return {"collect": collect, "export": export_cmd, "scan": scan, "vendor-check": vendor_check}[args.cmd](args)

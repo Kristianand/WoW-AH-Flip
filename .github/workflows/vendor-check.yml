@@ -1,0 +1,30 @@
+name: Check vendor prices
+
+# Run by hand: reads Blizzard's Forever vendor price for every item on the EU PvP Horde AH, compares it with
+# tk.gg's and with prices checked in game (wowah/vendor.py CONFIRMED), and uploads vendor_prices.json to the
+# "database" release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check
+        env:
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+        run: python -m wowah vendor-check --out vendor_prices.json
+      - name: Upload
+        run: gh release upload database vendor_prices.json --clobber

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import os
 import time
@@ -80,6 +81,9 @@ class BlizzardApi:
                 return json.load(resp), dict(resp.headers)
         except urllib.error.HTTPError as err:
             raise ApiError(f"HTTP {err.code} for {req.full_url}: {err.read()[:200]!r}") from err
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as err:
+            # Dropped connections and cut-off replies are retried like server errors.
+            raise ApiError(f"network error for {req.full_url}: {err!r}"[:300]) from err
 
     # --- WoW: Forever endpoints -------------------------------------------------------
 

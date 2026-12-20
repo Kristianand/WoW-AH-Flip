@@ -91,7 +91,7 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 100, days: i
 
     vendor = [{"key": key, "item": names.get(i) or f"item {i}", "item_id": i, "variant": key.partition(":")[2],
                "units": u, "cost_gold": _g(c, 4), "vendor_gold": _g(v), "max_price_gold": _g(mp),
-               "profit_gold": _g(v * u - c, 4), "check": _vendor_doubt(i, u), "class": cat.get(i, (None, None))[0],
+               "profit_gold": _g(v * u - c, 4), "check": None, "class": cat.get(i, (None, None))[0],
                "subclass": cat.get(i, (None, None))[1]}
               for key, i, u, c, v, mp in conn.execute(
                   "SELECT key, item_id, units, cost, vendor, max_price FROM vendor_flips "
@@ -197,14 +197,3 @@ def _external(conn: sqlite3.Connection, source: str) -> dict:
     day = conn.execute("SELECT MAX(day) FROM external WHERE source = ?", (source,)).fetchone()[0]
     return {k: {"sold_per_day": s, "sale_rate": r, "avg_sale": a} for k, s, r, a in conn.execute(
         "SELECT key, sold_per_day, sale_rate, avg_sale FROM external WHERE source = ? AND day = ?", (source, day))}
-
-
-def _vendor_doubt(item_id: int, units: int) -> str | None:
-    """Why a vendor flip's vendor price may not hold, or None. Many units left below vendor price means other
-    players aren't vendoring them, which usually means a vendor won't take them; new Forever items (IDs above
-    200000) may also have a vendor price in the data that the game doesn't pay."""
-    if units > 20:
-        return "many listed below vendor price: check a vendor buys it before buying more than one"
-    if item_id > 200000:
-        return "new Forever item: check the vendor price in game first"
-    return None

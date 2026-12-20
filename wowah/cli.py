@@ -13,9 +13,9 @@ from pathlib import Path
 from . import db, risk, sources
 from .api import BlizzardApi
 from .export import export
-from .items import load_cache, names
+from .items import blizzard_vendor_prices, load_cache, names
 from .market import Flip, build_books, find_cross, find_snipes
-from .vendor import find_vendor_flips
+from .vendor import find_vendor_flips, vendor_price
 from .timezone import stamp
 
 DATA = Path(__file__).resolve().parent.parent / "data"
@@ -213,7 +213,15 @@ def collect(args) -> int:
         flips = judge(flips, books, db.history(conn, args.history_days), tk_items, tsm, args.cut)
         flips = sorted((f for f in flips if f.profit >= args.min_profit * 10000 and f.expected > 0),
                        key=lambda f: -f.expected)[:args.top]
-        vflips = find_vendor_flips(books, {i: t.get("vendor") for i, t in tk_items.items()})[:50]
+        tk_vendor = {i: t.get("vendor") for i, t in tk_items.items() if t.get("vendor")}
+        # Look up Blizzard's price for every item listed below tk.gg's vendor price, then judge with the best one.
+        candidates = {f.item_id for f in find_vendor_flips(books, tk_vendor, min_profit=1, min_margin=0)}
+        blizz = blizzard_vendor_prices(api, candidates, Path(args.state) / "vendor_prices.json", time.time())
+        for i in sorted(candidates):
+            if blizz.get(i) and blizz[i] != tk_vendor.get(i):
+                print(f"vendor price for item {i}: Blizzard {blizz[i]}c, tk.gg {tk_vendor.get(i)}c")
+        vflips = find_vendor_flips(books, {i: vendor_price(i, tk_vendor.get(i), blizz.get(i))
+                                           for i in candidates})[:50]
         db.save_vendor_flips(conn, updated, vflips)
         print(f"vendor flips: {len(vflips)} items listed below vendor price, "
               f"{sum(f.profit for f in vflips) / 10000:.2f}g in total")

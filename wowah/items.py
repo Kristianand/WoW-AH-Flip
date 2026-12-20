@@ -48,6 +48,29 @@ def rankedboost_names(item_ids: set[int]) -> dict[int, dict]:
     return out
 
 
+VENDOR_TTL = 7 * 86400
+
+
+def blizzard_vendor_prices(api: BlizzardApi, item_ids: set[int], cache_file: Path, now: float) -> dict[int, int]:
+    """Vendor sell prices from Blizzard's Forever item data (no Classic fallback), cached for a week."""
+    cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
+    missing = [i for i in item_ids if now - cache.get(str(i), {}).get("at", 0) > VENDOR_TTL]
+
+    def fetch(item_id: int):
+        try:
+            return item_id, api.get(f"/data/wow/item/{item_id}", "static").get("sell_price")
+        except ApiError:
+            return item_id, None
+
+    if missing:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for item_id, price in pool.map(fetch, missing):
+                cache[str(item_id)] = {"sell": price, "at": now}
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text(json.dumps(cache))
+    return {i: cache[str(i)]["sell"] for i in item_ids if cache.get(str(i), {}).get("sell")}
+
+
 def names(api: BlizzardApi, item_ids: set[int]) -> dict[int, str]:
     cache = load_cache()
     missing = [i for i in item_ids if str(i) not in cache]

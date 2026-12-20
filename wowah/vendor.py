@@ -19,20 +19,17 @@ class VendorFlip:
         return self.vendor * self.units - self.cost
 
 
-# Vendor prices checked in game. tk.gg's are right for the original Classic items but not always for items new
-# in Forever (IDs above 200000): Essence of Anarchy shows 2g 50s there, the game pays 50s (checked 20 Dec 2026).
-CONFIRMED = {273129: 5000}
-NEW_ITEMS = 200000
+# Vendor prices checked in game (20 Dec 2026). tk.gg's vendor prices are often wrong in Forever: Essence of
+# Anarchy shows 2g 50s there and Eidolon Talisman 2g 88s 53c, the game pays 50s and 1g 89s 49c.
+CONFIRMED = {273129: 5000, 18340: 18949, 4057: 4032, 15765: 7500}
 
 
 def vendor_price(item_id: int, tk: int | None, blizzard: int | None) -> int | None:
-    """The vendor price to trust: confirmed in game, else Blizzard's Forever data, else tk.gg's for original
-    Classic items. New Forever items without a confirmed price are left out."""
+    """The vendor price to trust: confirmed in game, else Blizzard's Forever item data. tk.gg's price alone is
+    not trusted, so items without either are left out."""
     if item_id in CONFIRMED:
         return CONFIRMED[item_id]
-    if item_id > NEW_ITEMS:
-        return None
-    return blizzard or tk
+    return blizzard or None
 
 
 def find_vendor_flips(books: dict, vendor_prices: dict[int, int | None], min_profit: int = 500,

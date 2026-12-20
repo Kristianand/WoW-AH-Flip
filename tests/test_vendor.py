@@ -22,6 +22,6 @@ class VendorTest(unittest.TestCase):
 
     def test_vendor_price_choice(self):
         self.assertEqual(vendor_price(273129, 25000, 25000), 5000)
-        self.assertIsNone(vendor_price(273128, 25000, 25000))
-        self.assertEqual(vendor_price(4057, 4032, None), 4032)
-        self.assertEqual(vendor_price(4057, 4032, 4000), 4000)
+        self.assertEqual(vendor_price(18340, 28853, 28853), 18949)
+        self.assertEqual(vendor_price(1234, 4000, 3000), 3000)
+        self.assertIsNone(vendor_price(1234, 4000, None))

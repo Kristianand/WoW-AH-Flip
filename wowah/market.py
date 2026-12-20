@@ -59,6 +59,8 @@ class Flip:
     sold_per_day: float | None = None   # from price history, when there is any
     usual_price: int | None = None      # median recent sale price, from price history
     sale_rate: float | None = None      # TSM's region sale rate (share of auctions that sell), if known
+    expected: int | None = None         # expected profit after sell chance and lost deposits (see risk.py)
+    risk: object | None = None          # risk.Assessment
 
     @property
     def roi(self) -> float:

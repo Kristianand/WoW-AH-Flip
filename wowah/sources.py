@@ -49,6 +49,7 @@ def tk_market(region: str, house: int) -> dict | None:
             "ask": o[f["ask"]], "listed": o[f["listed"]],
             "sold_per_day": vol * 24 / hours if vol is not None and hours else None,
             "avg_sale": value // vol if vol and value else None,
+            "vendor": it.get("sell"), "median": o[f["median"]], "open24": o[f["open24"]], "open7d": o[f["open7d"]],
         }
     return {"ts": d.get("t"), "items": items}
 

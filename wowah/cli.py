@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import db, sources
+from . import db, risk, sources
 from .api import BlizzardApi
 from .export import export
 from .items import load_cache, names
@@ -19,6 +19,21 @@ from .timezone import stamp
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 ROOT_STATE = Path(__file__).resolve().parent.parent / "state"
+
+
+def judge(flips: list, books: dict, ours: dict, tk_items: dict, tsm: dict, cut: float) -> list:
+    """Cap each flip at what the realm sells, and work out its expected profit (see risk.py)."""
+    for f in flips:
+        f.sale_rate = (tsm.get(f.key) or {}).get("sale_rate")
+        a = risk.assess(f.key, f.sell_price, (ours.get(f.key) or {}).get("sold_per_day"),
+                        tk_items.get(f.item_id), f.sale_rate)
+        if f.units > a.buy_cap and f.key in books:
+            f.units = a.buy_cap
+            f.cost = risk.cheapest_cost(books[f.key].levels, f.units)
+            f.profit = int(f.sell_price * (1 - cut) * f.units - f.cost)
+        f.risk = a
+        f.expected = int(a.unit_value(f.sell_price * (1 - cut), f.cost / f.units) * f.units)
+    return flips
 
 
 def gold(copper: int) -> str:
@@ -176,9 +191,10 @@ def collect(args) -> int:
         tsm = db.external_latest(conn, "tsm")
         flips = find_snipes(books, args.house, args.cut, args.min_margin, args.min_remaining,
                             history or None, args.min_sold, args.max_days, args.max_roi, args.deep_supply)
-        flips = sorted((f for f in flips if f.profit >= args.min_profit * 10000), key=lambda f: -f.profit)[:args.top]
-        for f in flips:
-            f.sale_rate = (tsm.get(f.key) or {}).get("sale_rate")
+        tk_items = tk["items"] if tk else {}
+        flips = judge(flips, books, db.history(conn, args.history_days), tk_items, tsm, args.cut)
+        flips = sorted((f for f in flips if f.profit >= args.min_profit * 10000 and f.expected > 0),
+                       key=lambda f: -f.expected)[:args.top]
         item_names = names(api, {f.item_id for f in flips})
         db.save_flips(conn, updated, flips, item_names)
         db.save_items(conn, load_cache())

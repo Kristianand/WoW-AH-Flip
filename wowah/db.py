@@ -104,6 +104,11 @@ CREATE INDEX IF NOT EXISTS daily_key ON daily (key, day);
 """
 
 
+FLIP_RISK_COLUMNS = [("expected", "INTEGER"), ("confidence", "TEXT"), ("reasons", "TEXT"), ("sale_chance", "REAL"),
+                     ("vendor", "INTEGER"), ("deposit_loss", "REAL"), ("realm_sold_per_day", "REAL"),
+                     ("trend_24h", "REAL"), ("trend_7d", "REAL"), ("warning", "TEXT")]
+
+
 def connect(path: Path | str = DEFAULT_DB) -> sqlite3.Connection:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
@@ -111,6 +116,9 @@ def connect(path: Path | str = DEFAULT_DB) -> sqlite3.Connection:
     cols = {r[1] for r in conn.execute("PRAGMA table_info(flips)")}
     if "sale_rate" not in cols:  # added with the TSM source
         conn.execute("ALTER TABLE flips ADD COLUMN sale_rate REAL")
+    for col, kind in FLIP_RISK_COLUMNS:  # added with expected profit (risk.py)
+        if col not in cols:
+            conn.execute(f"ALTER TABLE flips ADD COLUMN {col} {kind}")
     return conn
 
 
@@ -217,10 +225,21 @@ def save_flips(conn: sqlite3.Connection, updated: datetime, flips, item_names: d
         conn.execute("DELETE FROM flips WHERE ts = ?", (ts,))
         conn.executemany(
             "INSERT INTO flips (ts, rank, key, item_id, name, units, cost, sell_price, profit, roi, listed, "
-            "sold_per_day, usual_price, sale_rate) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [
+            "sold_per_day, usual_price, sale_rate, expected, confidence, reasons, sale_chance, vendor, deposit_loss, "
+            "realm_sold_per_day, trend_24h, trend_7d, warning) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [
                 (ts, n, f.key, f.item_id, item_names.get(f.item_id), f.units, f.cost, f.sell_price, f.profit,
-                 round(f.roi, 4), f.dest_supply, f.sold_per_day, f.usual_price, f.sale_rate)
+                 round(f.roi, 4), f.dest_supply, f.sold_per_day, f.usual_price, f.sale_rate, f.expected,
+                 *_risk_row(f.risk))
                 for n, f in enumerate(flips, 1)])
+
+
+def _risk_row(a) -> tuple:
+    if a is None:
+        return (None,) * 9
+    return (a.confidence, "; ".join(a.reasons) or None, round(a.sale_chance, 3), a.vendor, round(a.deposit_loss, 1),
+            None if a.realm_sold_per_day is None else round(a.realm_sold_per_day, 2),
+            None if a.trend_24h is None else round(a.trend_24h, 3), None if a.trend_7d is None else round(a.trend_7d, 3),
+            a.warning)
 
 
 def save_external(conn: sqlite3.Connection, updated: datetime, source: str, rows: dict[str, dict]) -> None:

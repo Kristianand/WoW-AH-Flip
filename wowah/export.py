@@ -39,10 +39,16 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 100, days: i
               "listed": li, "sold_per_day": None if spd is None else round(spd, 1),
               "usual_price_gold": None if up is None else round(up / 10000, 4),
               "tsm_sale_rate": None if sr is None else round(sr, 3),
-              "class": cat.get(i, (None, None))[0], "subclass": cat.get(i, (None, None))[1]}
-             for r, key, i, name, u, c, p, pr, roi, li, spd, up, sr in conn.execute(
+              "class": cat.get(i, (None, None))[0], "subclass": cat.get(i, (None, None))[1],
+              "expected_gold": _g(ex, 2), "confidence": conf, "reasons": why, "sale_chance": ch,
+              "vendor_gold": _g(ven), "deposit_loss_gold": _g(dl), "realm_sold_per_day": rspd,
+              "trend_24h": t24, "trend_7d": t7, "warning": warn}
+             for (r, key, i, name, u, c, p, pr, roi, li, spd, up, sr,
+                  ex, conf, why, ch, ven, dl, rspd, t24, t7, warn) in conn.execute(
                  "SELECT rank, key, item_id, name, units, cost, sell_price, profit, roi, listed, sold_per_day, "
-                 "usual_price, sale_rate FROM flips WHERE ts = (SELECT MAX(ts) FROM flips) ORDER BY rank")]
+                 "usual_price, sale_rate, expected, confidence, reasons, sale_chance, vendor, deposit_loss, "
+                 "realm_sold_per_day, trend_24h, trend_7d, warning "
+                 "FROM flips WHERE ts = (SELECT MAX(ts) FROM flips) ORDER BY rank")]
 
     hours = db.covered_hours(conn, since_day)
     per_day = 24 / hours if hours else 0

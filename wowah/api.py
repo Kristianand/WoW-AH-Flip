@@ -80,7 +80,11 @@ class BlizzardApi:
             with urllib.request.urlopen(req, timeout=120) as resp:
                 return json.load(resp), dict(resp.headers)
         except urllib.error.HTTPError as err:
-            raise ApiError(f"HTTP {err.code} for {req.full_url}: {err.read()[:200]!r}") from err
+            try:
+                body = err.read()[:200]
+            except Exception:  # noqa: BLE001 - the error body can itself be cut off
+                body = b""
+            raise ApiError(f"HTTP {err.code} for {req.full_url}: {body!r}") from err
         except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as err:
             # Dropped connections and cut-off replies are retried like server errors.
             raise ApiError(f"network error for {req.full_url}: {err!r}"[:300]) from err

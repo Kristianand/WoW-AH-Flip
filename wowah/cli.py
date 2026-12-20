@@ -271,7 +271,6 @@ def vendor_check(args) -> int:
     """Blizzard's Forever vendor price for every item on the AH, compared with tk.gg's and with prices checked
     in game. Writes args.out (JSON) and prints a summary."""
     from concurrent.futures import ThreadPoolExecutor
-    from .api import ApiError
     from .vendor import CONFIRMED
 
     tk = sources.tk_market(args.region, args.house)
@@ -286,7 +285,7 @@ def vendor_check(args) -> int:
         try:
             d = api.get(f"/data/wow/item/{item_id}", "static")
             return item_id, {"name": d.get("name"), "sell": d.get("sell_price"), "buy": d.get("purchase_price")}
-        except ApiError as err:
+        except Exception as err:  # noqa: BLE001 - one bad item must not stop the check
             return item_id, {"error": str(err)[:80]}
 
     with ThreadPoolExecutor(max_workers=8) as pool:

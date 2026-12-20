@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -128,6 +129,7 @@ def collect(args) -> int:
     listings, updated = api.auction_house_snapshot(args.house, args.ruleset)
     print(f"house {args.house}: {len(listings)} listings, Blizzard data from {stamp(updated)}")
     conn = db.connect(args.db)
+    changed = False
     if db.has_snapshot(conn, updated):
         print("no new data since the last run")
     else:
@@ -140,6 +142,7 @@ def collect(args) -> int:
         ours = db.history(conn, args.history_days)
         refs = {k: h["price"] for k, h in ours.items() if h["price"]}
         result = db.record(conn, args.house, updated, listings, previous, refs)
+        changed = True
         print(f"{result['day']}: {result['sold_units']} units likely sold across {result['items_sold']} items"
               if result["compared"] else f"{result['day']}: first snapshot, no sales estimate yet")
 
@@ -191,6 +194,10 @@ def collect(args) -> int:
         new = sum(db.import_auctionator(conn, json.loads(f.read_text())) for f in sorted(folder.glob("*.json")))
         if new:
             print(f"imported {new} Auctionator scan(s)")
+            changed = True
+    if os.environ.get("GITHUB_OUTPUT"):  # lets the workflow skip uploading when nothing changed
+        with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+            fh.write(f"changed={'true' if changed else 'false'}\n")
     if args.export:
         # Name the best sellers too, so the dashboard shows names, not IDs.
         top = {i for (i,) in conn.execute(

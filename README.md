@@ -44,7 +44,7 @@ Useful options (`python -m wowah scan --help` lists them all):
 
 ## Price database
 
-The **Collect prices** workflow (`.github/workflows/collect.yml`) runs every hour at :07 on GitHub Actions (Blizzard publishes at about :02). It downloads the Horde AH and compares it with the previous hour. A listing that shrank was bought. One that disappeared with LONG or VERY_LONG time left counts as **likely sold** only if it was priced at or below the cheapest listing of that item still up (and at most 3x its usual sale price); pricier ones that vanish were most likely cancelled. Sales are still estimates.
+The **Collect prices** workflow (`.github/workflows/collect.yml`) runs at :07 every hour on GitHub Actions (Blizzard publishes at about :02), with a backup run at :37 because GitHub sometimes delays or drops scheduled runs; a run that finds nothing new uploads nothing. It downloads the Horde AH and compares it with the previous hour. A listing that shrank was bought. One that disappeared with LONG or VERY_LONG time left counts as **likely sold** only if it was priced at or below the cheapest listing of that item still up (and at most 3x its usual sale price); pricier ones that vanish were most likely cancelled. Sales are still estimates.
 
 ### Your Auctionator scans
 

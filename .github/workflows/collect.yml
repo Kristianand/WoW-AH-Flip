@@ -1,10 +1,11 @@
 name: Collect prices
 
-# Every hour at :07 (Blizzard publishes at about :02): add the latest EU PvP Horde AH snapshot to the price database.
-# Blizzard updates the data around :02. GitHub can start scheduled runs a few minutes late.
+# Add the latest EU PvP Horde AH snapshot to the price database. Blizzard publishes at about :02.
+# GitHub delays or drops scheduled runs when it is busy, so this runs twice an hour: at :07, and again at :37 as a
+# backup. A run that finds no new snapshot stops after the check and uploads nothing.
 on:
   schedule:
-    - cron: "7 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -47,19 +48,21 @@ jobs:
           fi
 
       - name: Collect
+        id: collect
         env:
           BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
           BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
         run: python -m wowah collect --export dashboard
 
       - name: Upload the database and dashboard files
+        if: steps.collect.outputs.changed == 'true'
         run: |
           gzip -kf data/wowah.db
           (cd dashboard && zip -q ../dashboard.zip *.json)
           gh release upload database data/wowah.db.gz dashboard.zip dashboard/*.json --clobber
 
       - uses: actions/cache/save@v4
-        if: always() && hashFiles('state/previous.json.gz') != ''
+        if: always() && steps.collect.outputs.changed != 'false' && hashFiles('state/previous.json.gz') != ''
         with:
           path: state
           key: state-${{ github.run_id }}

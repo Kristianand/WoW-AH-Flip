@@ -27,11 +27,21 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 100, days: i
     since_ts = (now - timedelta(days=days)).isoformat()
     since_day = local(now - timedelta(days=days)).date().isoformat()
 
-    snapshots = [{"time": _local(ts), "listings": n, "units": u, "sold_units": s, "sold_gold": round(v / 10000, 2),
-                  "compared": bool(c)}
-                 for ts, n, u, c, s, v in conn.execute(
-                     "SELECT ts, listings, units, compared, sold_units, sold_value FROM snapshots "
-                     "WHERE ts >= ? ORDER BY ts", (since_ts,))]
+    snapshots, prev = [], None
+    for ts, n, u, c, s, v in conn.execute(
+            "SELECT ts, listings, units, compared, sold_units, sold_value FROM snapshots ORDER BY ts"):
+        t = datetime.fromisoformat(ts)
+        # A snapshot compared with one up to 3 hours earlier holds that many hours of sales.
+        hours = max(1.0, min((t - prev).total_seconds() / 3600, 3.0)) if c and prev else 1.0
+        prev = t
+        if ts >= since_ts:
+            snapshots.append({"time": _local(ts), "listings": n, "units": u, "sold_units": s,
+                              "sold_gold": round(v / 10000, 2), "compared": bool(c), "hours": round(hours, 2),
+                              "source": "blizzard"})
+    gaps = [{"time": _local(ts), "listings": None, "units": None, "sold_units": s, "sold_gold": round(v / 10000, 2),
+             "compared": True, "hours": 1.0, "source": "tk.gg"}
+            for ts, s, v in conn.execute("SELECT ts, sold_units, sold_value FROM gap_hours WHERE ts >= ?", (since_ts,))]
+    snapshots = sorted(snapshots + gaps, key=lambda r: r["time"])
 
     flips = [{"rank": r, "key": key, "item": name or names.get(i) or f"item {i}", "item_id": i,
               "variant": key.partition(":")[2], "units": u, "cost_gold": round(c / 10000, 2),
@@ -113,7 +123,7 @@ def _item_pages(conn: sqlite3.Connection, names: dict, flips: list, keys: list, 
     marks = ",".join("?" * len(keys))
     since_h = (now - timedelta(days=hours_days)).isoformat()
     hist = [{"key": k, "time": _local(ts), "floor_gold": _g(mn), "listed": li, "sold": s,
-             "avg_sale_gold": _g(v / s) if s else None}
+             "avg_sale_gold": _g(v / s) if s else None, "source": "blizzard"}
             for ts, k, mn, li, s, v in conn.execute(
                 # watch has every hour of the watched items; hourly (only items that sold) fills earlier hours
                 f"SELECT ts, key, min_price, listed, sold_units, sold_value FROM watch "
@@ -122,8 +132,22 @@ def _item_pages(conn: sqlite3.Connection, names: dict, flips: list, keys: list, 
                 f"WHERE h.ts >= ? AND h.key IN ({marks}) "
                 f"AND NOT EXISTS (SELECT 1 FROM watch w WHERE w.ts = h.ts AND w.key = h.key) ORDER BY 2, 1",
                 (since_h, *keys, since_h, *keys))]
+    plain = {int(k): k for k in keys if ":" not in k}
+    if plain:
+        have = {(h["key"], h["time"]) for h in hist}
+        pm = ",".join("?" * len(plain))
+        for ts, i, mn, s in conn.execute(
+                f"SELECT ts, item_id, min_price, sold_units FROM gap_items WHERE ts >= ? AND item_id IN ({pm})",
+                (since_h, *plain)):
+            k, t = plain[i], _local(ts)
+            if (k, t) not in have:
+                hist.append({"key": k, "time": t, "floor_gold": _g(mn), "listed": None, "sold": s,
+                             "avg_sale_gold": None, "source": "tk.gg"})
+        hist.sort(key=lambda h: (h["key"], h["time"]))
     last = {}
     for h in hist:
+        if h.get("source") == "tk.gg":
+            continue
         last[h["key"]] = h
     sold = {k: (s, v) for k, s, v in conn.execute(
         f"SELECT key, SUM(sold_units), SUM(sold_value) FROM daily WHERE day >= ? AND key IN ({marks}) GROUP BY key",

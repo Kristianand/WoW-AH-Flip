@@ -50,6 +50,8 @@ def tk_market(region: str, house: int) -> dict | None:
             "sold_per_day": vol * 24 / hours if vol is not None and hours else None,
             "avg_sale": value // vol if vol and value else None,
             "vendor": it.get("sell"), "median": o[f["median"]], "open24": o[f["open24"]], "open7d": o[f["open7d"]],
+            # last 24 hours, oldest first, the last entry being the hour of "ts": lowest price and units sold
+            "hours_floor": it.get("s"), "hours_sold": it.get("v"),
         }
     return {"ts": d.get("t"), "items": items}
 

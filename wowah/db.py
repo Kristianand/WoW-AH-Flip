@@ -104,6 +104,14 @@ CREATE TABLE IF NOT EXISTS vendor_flips (
     units INTEGER NOT NULL, cost INTEGER NOT NULL, vendor INTEGER NOT NULL, max_price INTEGER NOT NULL,
     PRIMARY KEY (ts, key)
 );
+CREATE TABLE IF NOT EXISTS gap_hours (
+    -- an hour no run collected, filled afterwards from auctionhouse.tk.gg's 24-hour series (see fill_gaps)
+    ts TEXT PRIMARY KEY, items INTEGER NOT NULL, sold_units INTEGER NOT NULL, sold_value INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS gap_items (
+    ts TEXT NOT NULL, item_id INTEGER NOT NULL, min_price INTEGER, sold_units INTEGER NOT NULL,
+    PRIMARY KEY (ts, item_id)
+);
 CREATE INDEX IF NOT EXISTS hourly_key ON hourly (key, ts);
 CREATE INDEX IF NOT EXISTS daily_key ON daily (key, day);
 """
@@ -218,6 +226,8 @@ def prune(conn: sqlite3.Connection, now: datetime, today: str) -> None:
     conn.execute("DELETE FROM flips WHERE ts < ?", ((now - KEEP_FLIPS).isoformat(),))
     conn.execute("DELETE FROM watch WHERE ts < ?", ((now - KEEP_WATCH).isoformat(),))
     conn.execute("DELETE FROM vendor_flips WHERE ts < ?", ((now - KEEP_FLIPS).isoformat(),))
+    conn.execute("DELETE FROM gap_hours WHERE ts < ?", ((now - KEEP_WATCH).isoformat(),))
+    conn.execute("DELETE FROM gap_items WHERE ts < ?", ((now - KEEP_WATCH).isoformat(),))
     conn.execute("DELETE FROM daily WHERE day < ? AND sold_units = 0", (today,))
     conn.execute("DELETE FROM external WHERE day < ?", (local(now - KEEP_EXTERNAL).date().isoformat(),))
     # TSM's region figures move slowly and only the latest day is used: keep two days of them.
@@ -383,3 +393,48 @@ def save_watch(conn: sqlite3.Connection, updated: datetime, result: dict, keys: 
     with conn:
         conn.executemany("INSERT OR REPLACE INTO watch VALUES (?,?,?,?,?,?,?)", rows)
     return len(rows)
+
+
+def fill_gaps(conn: sqlite3.Connection, tk_ts: datetime, tk_items: dict[int, dict], watch_ids: set[int]) -> list[str]:
+    """Fill hours that no run collected, from tk.gg's last 24 hours, so the history has no holes.
+
+    tk.gg keeps, per item, the lowest price and units sold for each of the last 24 hourly Blizzard updates;
+    entry 23 is the update at tk_ts, entry 23 - k the one k hours earlier. An hour counts as missed when no
+    stored snapshot is within 30 minutes of it, and only hours after the first stored snapshot count. Each
+    missed hour gets its total (gap_hours) and, per item, the lowest price and units sold (gap_items) for items
+    that sold or are watched. Sales value is units x lowest price, an estimate. Returns the hours filled.
+    """
+    first = conn.execute("SELECT MIN(ts) FROM snapshots").fetchone()[0]
+    if not first or not tk_items:
+        return []
+    first = datetime.fromisoformat(first)
+    snaps = [datetime.fromisoformat(ts) for (ts,) in conn.execute(
+        "SELECT ts FROM snapshots WHERE ts >= ?", ((tk_ts - timedelta(hours=25)).isoformat(),))]
+    filled = []
+    for k in range(1, 24):
+        hour = tk_ts - timedelta(hours=k)
+        if hour <= first or any(abs((s - hour).total_seconds()) < 1800 for s in snaps):
+            continue
+        ts = hour.isoformat()
+        if conn.execute("SELECT 1 FROM gap_hours WHERE ts = ?", (ts,)).fetchone():
+            continue
+        i = 23 - k
+        rows, units, value, items = [], 0, 0, 0
+        for item_id, t in tk_items.items():
+            floors, solds = t.get("hours_floor"), t.get("hours_sold")
+            if not floors or not solds or len(floors) != 24 or len(solds) != 24 or solds[i] is None:
+                continue
+            sold, price = solds[i], floors[i]
+            if sold:
+                units += sold
+                value += sold * (price or 0)
+                items += 1
+            if sold or item_id in watch_ids:
+                rows.append((ts, item_id, price, sold or 0))
+        if not rows:
+            continue   # tk.gg has no data for that hour either
+        with conn:
+            conn.execute("INSERT INTO gap_hours VALUES (?,?,?,?)", (ts, items, units, value))
+            conn.executemany("INSERT OR REPLACE INTO gap_items VALUES (?,?,?,?)", rows)
+        filled.append(ts)
+    return filled

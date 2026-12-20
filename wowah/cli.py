@@ -22,6 +22,23 @@ DATA = Path(__file__).resolve().parent.parent / "data"
 ROOT_STATE = Path(__file__).resolve().parent.parent / "state"
 
 
+def fetch_new_snapshot(api, args, conn, now=None, sleep=time.sleep):
+    """The current snapshot. If it is already stored and this hour's data isn't out yet (Blizzard publishes at
+    about :02), check again every minute for up to --wait-new minutes, so a run started a little early or while
+    Blizzard is late still collects the hour. A run started after this hour is stored returns at once."""
+    deadline = time.monotonic() + args.wait_new * 60
+    while True:
+        listings, updated = api.auction_house_snapshot(args.house, args.ruleset)
+        if not db.has_snapshot(conn, updated):
+            return listings, updated
+        current = (now or datetime.now(timezone.utc)).replace(minute=0, second=0, microsecond=0)
+        if updated >= current or time.monotonic() >= deadline:
+            return listings, updated
+        print(f"Blizzard has not published this hour yet (latest {stamp(updated)}); checking again in a minute")
+        sleep(60)
+        now = None
+
+
 def judge(flips: list, books: dict, ours: dict, tk_items: dict, tsm: dict, cut: float) -> list:
     """Cap each flip at what the realm sells, and work out its expected profit (see risk.py)."""
     for f in flips:
@@ -142,9 +159,9 @@ def scan(args) -> int:
 def collect(args) -> int:
     """Add the latest snapshot to the database, store this hour's top flips, optionally export the dashboard."""
     api = BlizzardApi(region=args.region)
-    listings, updated = api.auction_house_snapshot(args.house, args.ruleset)
-    print(f"house {args.house}: {len(listings)} listings, Blizzard data from {stamp(updated)}")
     conn = db.connect(args.db)
+    listings, updated = fetch_new_snapshot(api, args, conn)
+    print(f"house {args.house}: {len(listings)} listings, Blizzard data from {stamp(updated)}")
     changed = False
     if db.has_snapshot(conn, updated):
         print("no new data since the last run")
@@ -204,7 +221,13 @@ def collect(args) -> int:
         db.save_flips(conn, updated, flips, item_names)
         db.save_items(conn, load_cache())
         print(f"stored {len(flips)} flips")
-        print(f"hourly item history: {db.save_watch(conn, updated, result, db.watch_keys(conn, updated))} items")
+        watched = db.watch_keys(conn, updated)
+        print(f"hourly item history: {db.save_watch(conn, updated, result, watched)} items")
+        if tk and tk.get("ts"):
+            gaps = db.fill_gaps(conn, datetime.fromtimestamp(tk["ts"] / 1000, timezone.utc), tk["items"],
+                                {int(k) for k in watched if ":" not in k})
+            if gaps:
+                print(f"filled {len(gaps)} missed hour(s) from tk.gg: {', '.join(gaps)}")
 
         prev_path.parent.mkdir(parents=True, exist_ok=True)
         keep = ("id", "key", "item_id", "unit_price", "quantity", "time_left")
@@ -272,6 +295,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--db", default=str(db.DEFAULT_DB))
     c.add_argument("--state", default=str(ROOT_STATE), help="folder for the previous snapshot")
     c.add_argument("--export", help="also write the dashboard files to this folder")
+    c.add_argument("--wait-new", type=float, default=0,
+                   help="minutes to keep checking when this hour's data isn't published yet")
     c.add_argument("--auctionator", default=str(DATA / "auctionator"),
                    help="folder of Auctionator scans saved from the dashboard, imported if new")
     for a in s._actions:  # same flip settings as scan

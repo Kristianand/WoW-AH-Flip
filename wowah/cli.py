@@ -15,6 +15,7 @@ from .api import BlizzardApi
 from .export import export
 from .items import load_cache, names
 from .market import Flip, build_books, find_cross, find_snipes
+from .vendor import find_vendor_flips
 from .timezone import stamp
 
 DATA = Path(__file__).resolve().parent.parent / "data"
@@ -195,7 +196,11 @@ def collect(args) -> int:
         flips = judge(flips, books, db.history(conn, args.history_days), tk_items, tsm, args.cut)
         flips = sorted((f for f in flips if f.profit >= args.min_profit * 10000 and f.expected > 0),
                        key=lambda f: -f.expected)[:args.top]
-        item_names = names(api, {f.item_id for f in flips})
+        vflips = find_vendor_flips(books, {i: t.get("vendor") for i, t in tk_items.items()})[:50]
+        db.save_vendor_flips(conn, updated, vflips)
+        print(f"vendor flips: {len(vflips)} items listed below vendor price, "
+              f"{sum(f.profit for f in vflips) / 10000:.2f}g in total")
+        item_names = names(api, {f.item_id for f in flips} | {f.item_id for f in vflips})
         db.save_flips(conn, updated, flips, item_names)
         db.save_items(conn, load_cache())
         print(f"stored {len(flips)} flips")

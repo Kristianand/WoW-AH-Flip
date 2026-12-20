@@ -99,6 +99,11 @@ CREATE TABLE IF NOT EXISTS watch (
     min_price INTEGER, listed INTEGER NOT NULL, sold_units INTEGER NOT NULL, sold_value INTEGER NOT NULL,
     PRIMARY KEY (ts, key)
 );
+CREATE TABLE IF NOT EXISTS vendor_flips (
+    ts TEXT NOT NULL, key TEXT NOT NULL, item_id INTEGER NOT NULL,
+    units INTEGER NOT NULL, cost INTEGER NOT NULL, vendor INTEGER NOT NULL, max_price INTEGER NOT NULL,
+    PRIMARY KEY (ts, key)
+);
 CREATE INDEX IF NOT EXISTS hourly_key ON hourly (key, ts);
 CREATE INDEX IF NOT EXISTS daily_key ON daily (key, day);
 """
@@ -212,6 +217,7 @@ def prune(conn: sqlite3.Connection, now: datetime, today: str) -> None:
     conn.execute("DELETE FROM hourly WHERE ts < ?", ((now - KEEP_HOURLY).isoformat(),))
     conn.execute("DELETE FROM flips WHERE ts < ?", ((now - KEEP_FLIPS).isoformat(),))
     conn.execute("DELETE FROM watch WHERE ts < ?", ((now - KEEP_WATCH).isoformat(),))
+    conn.execute("DELETE FROM vendor_flips WHERE ts < ?", ((now - KEEP_FLIPS).isoformat(),))
     conn.execute("DELETE FROM daily WHERE day < ? AND sold_units = 0", (today,))
     conn.execute("DELETE FROM external WHERE day < ?", (local(now - KEEP_EXTERNAL).date().isoformat(),))
     # TSM's region figures move slowly and only the latest day is used: keep two days of them.
@@ -231,6 +237,14 @@ def save_flips(conn: sqlite3.Connection, updated: datetime, flips, item_names: d
                  round(f.roi, 4), f.dest_supply, f.sold_per_day, f.usual_price, f.sale_rate, f.expected,
                  *_risk_row(f.risk))
                 for n, f in enumerate(flips, 1)])
+
+
+def save_vendor_flips(conn: sqlite3.Connection, updated: datetime, flips) -> None:
+    ts = updated.isoformat()
+    with conn:
+        conn.execute("DELETE FROM vendor_flips WHERE ts = ?", (ts,))
+        conn.executemany("INSERT INTO vendor_flips VALUES (?,?,?,?,?,?,?)",
+                         [(ts, f.key, f.item_id, f.units, f.cost, f.vendor, f.max_price) for f in flips])
 
 
 def _risk_row(a) -> tuple:

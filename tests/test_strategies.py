@@ -48,6 +48,15 @@ class StrategiesTest(unittest.TestCase):
         self.assertEqual(r["rows"][0]["item"], "Runecloth")
         self.assertAlmostEqual(r["rows"][0]["days_of_supply"], round(10 / 120, 2))
 
+    def test_save_staples_from_a_snapshot(self):
+        from wowah.market import Book
+        result = {"books": {"5": Book("5", 5, [(100, 3), (120, 2)])}, "sold": {"5": [(90, 4)]}, "ids": {"5": 5}}
+        t = START + timedelta(days=30)
+        self.assertEqual(strategies.save_staples(self.conn, t, result, {"5", "6"}), 2)
+        rows = self.conn.execute("SELECT item_id, min_price, listed, sold_units FROM staple_hours WHERE ts = ? "
+                                 "ORDER BY item_id", (t.isoformat(),)).fetchall()
+        self.assertEqual(rows, [(5, 100, 5, 4), (6, None, 0, 0)])
+
 
 if __name__ == "__main__":
     unittest.main()

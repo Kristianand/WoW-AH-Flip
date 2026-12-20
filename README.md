@@ -70,6 +70,13 @@ Everything goes into an SQLite database, `wowah.db.gz`, kept as an asset of the 
 | `hourly` | per item that sold in that hour (last 3 days) |
 | `flips` | each hour's top 50 flips (last 14 days) |
 | `items` | item names |
+| `staple_hours` | per hour, for the ~250 best-selling staples: lowest price, units listed and sold (last 4 months), for the strategies |
+| `gap_hours`, `gap_items` | hours no run collected, filled from tk.gg (last 4 months) |
+| `vendor_flips` | listings below what a vendor pays (last 14 days) |
+
+**Strategies** (`wowah/strategies.py`, the dashboard's Strategies tab): from `staple_hours` and `daily`, the cheapest and dearest hour of the day per staple (from 2 full days of data, reliable from 7), the cheapest and dearest weekday (from 14 days, reliable from 28) and staples with under half a day of sales listed.
+
+**Vendor prices** come only from Blizzard's WoW Forever item data (`static-forever-eu`) or from prices checked in game (`wowah/vendor.py`). auctionhouse.tk.gg's vendor prices are Classic values and are wrong for some Forever items. The **Check vendor prices** workflow (run by hand) compares all of them and uploads `vendor_prices.json` to the database release.
 
 Days and report times are in Central European Time (set `WOWAH_TZ` to change). Each run also uploads the dashboard files (`dashboard.zip`) to the same release.
 

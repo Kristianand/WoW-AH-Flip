@@ -11,6 +11,14 @@ from . import db, strategies
 from .timezone import local
 
 
+def _strategies(conn, now, names, cat) -> list[dict]:
+    try:   # never let the strategies stop the dashboard files
+        return strategies.export_rows(conn, now, names, cat)
+    except Exception as err:  # noqa: BLE001
+        print(f"strategies: skipped ({err!r})")
+        return []
+
+
 def _local(ts: str) -> str:
     return local(datetime.fromisoformat(ts)).strftime("%Y-%m-%d %H:%M")
 
@@ -101,7 +109,7 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 100, days: i
 
     out = {"snapshots": snapshots, "flips": flips, "top_sellers": sellers, "item_daily": daily, "checks": checks,
            "items": items, "item_history": item_history, "vendor_flips": vendor,
-           "strategies": strategies.export_rows(conn, now, names, cat)}
+           "strategies": _strategies(conn, now, names, cat)}
     for name, rows in out.items():
         (folder / f"{name}.json").write_text(json.dumps(rows, separators=(",", ":")))
     (folder / "meta.json").write_text(json.dumps({"updated_local": _local(latest), "updated_utc": latest}))

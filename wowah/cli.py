@@ -231,8 +231,12 @@ def collect(args) -> int:
         print(f"stored {len(flips)} flips")
         watched = db.watch_keys(conn, updated)
         print(f"hourly item history: {db.save_watch(conn, updated, result, watched)} items")
-        staples = strategies.staple_keys(conn, updated)
-        print(f"staples history: {strategies.save_staples(conn, updated, result, staples)} items")
+        try:   # extra history for the strategies must never stop the price collection
+            staples = strategies.staple_keys(conn, updated)
+            print(f"staples history: {strategies.save_staples(conn, updated, result, staples)} items")
+        except Exception as err:  # noqa: BLE001
+            staples = set()
+            print(f"staples history: skipped ({err!r})")
         if tk and tk.get("ts"):
             gaps = db.fill_gaps(conn, datetime.fromtimestamp(tk["ts"] / 1000, timezone.utc), tk["items"],
                                 {int(k) for k in watched | staples if ":" not in k})

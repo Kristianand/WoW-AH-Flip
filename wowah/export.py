@@ -7,6 +7,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from . import db
 from .timezone import local
 
 
@@ -14,7 +15,8 @@ def _local(ts: str) -> str:
     return local(datetime.fromisoformat(ts)).strftime("%Y-%m-%d %H:%M")
 
 
-def export(conn: sqlite3.Connection, folder: Path, top_items: int = 60, days: int = 14) -> dict[str, int]:
+def export(conn: sqlite3.Connection, folder: Path, top_items: int = 100, days: int = 14,
+           hours_days: int = 7) -> dict[str, int]:
     folder.mkdir(parents=True, exist_ok=True)
     names = dict(conn.execute("SELECT item_id, name FROM items"))
     cat = {i: (c, sc) for i, c, sc in conn.execute("SELECT item_id, class, subclass FROM item_info")}
@@ -31,7 +33,7 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 60, days: in
                      "SELECT ts, listings, units, compared, sold_units, sold_value FROM snapshots "
                      "WHERE ts >= ? ORDER BY ts", (since_ts,))]
 
-    flips = [{"rank": r, "item": name or names.get(i) or f"item {i}", "item_id": i,
+    flips = [{"rank": r, "key": key, "item": name or names.get(i) or f"item {i}", "item_id": i,
               "variant": key.partition(":")[2], "units": u, "cost_gold": round(c / 10000, 2),
               "list_at_gold": round(p / 10000, 4), "profit_gold": round(pr / 10000, 2), "roi": roi,
               "listed": li, "sold_per_day": None if spd is None else round(spd, 1),
@@ -42,25 +44,25 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 60, days: in
                  "SELECT rank, key, item_id, name, units, cost, sell_price, profit, roi, listed, sold_per_day, "
                  "usual_price, sale_rate FROM flips WHERE ts = (SELECT MAX(ts) FROM flips) ORDER BY rank")]
 
-    hours = conn.execute("SELECT COUNT(*) FROM snapshots WHERE compared = 1 AND day >= ?", (since_day,)).fetchone()[0]
+    hours = db.covered_hours(conn, since_day)
     per_day = 24 / hours if hours else 0
     top = conn.execute(
         "SELECT key, item_id, SUM(sold_units), SUM(sold_value) FROM daily WHERE day >= ? "
         "GROUP BY key HAVING SUM(sold_units) > 0 ORDER BY SUM(sold_value) DESC LIMIT ?",
         (since_day, top_items)).fetchall()
-    sellers = [{"item": names.get(i) or f"item {i}", "item_id": i, "variant": key.partition(":")[2],
+    sellers = [{"key": key, "item": names.get(i) or f"item {i}", "item_id": i, "variant": key.partition(":")[2],
                 "sold_per_day": round(s * per_day, 1), "gold_per_day": round(v * per_day / 10000, 2),
                 "avg_sale_gold": round(v / s / 10000, 4),
                 "class": cat.get(i, (None, None))[0], "subclass": cat.get(i, (None, None))[1]} for key, i, s, v in top]
 
-    keys = [t[0] for t in top]
+    keys = list(dict.fromkeys([t[0] for t in top] + [_flip_key(f) for f in flips]))
     daily = []
     if keys:
         marks = ",".join("?" * len(keys))
         for day, key, i, snaps, s_min, s_list, s, v in conn.execute(
                 f"SELECT day, key, item_id, snapshots, sum_min, sum_listed, sold_units, sold_value FROM daily "
                 f"WHERE day >= ? AND key IN ({marks}) ORDER BY key, day", (since_day, *keys)):
-            daily.append({"day": day, "item": names.get(i) or f"item {i}", "variant": key.partition(":")[2],
+            daily.append({"day": day, "key": key, "item": names.get(i) or f"item {i}", "variant": key.partition(":")[2],
                           "avg_floor_gold": round(s_min / snaps / 10000, 4) if snaps else None,
                           "sold_units": s, "avg_sale_gold": round(v / s / 10000, 4) if s else None})
 
@@ -71,8 +73,89 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 60, days: in
                   "SELECT ts, source, compared, same_price, same_qty FROM checks WHERE ts >= ? ORDER BY ts, source",
                   (since_ts,))]
 
-    out = {"snapshots": snapshots, "flips": flips, "top_sellers": sellers, "item_daily": daily, "checks": checks}
+    items, item_history = _item_pages(conn, names, flips, keys, now, per_day, since_day, hours_days)
+
+    out = {"snapshots": snapshots, "flips": flips, "top_sellers": sellers, "item_daily": daily, "checks": checks,
+           "items": items, "item_history": item_history}
     for name, rows in out.items():
         (folder / f"{name}.json").write_text(json.dumps(rows, separators=(",", ":")))
     (folder / "meta.json").write_text(json.dumps({"updated_local": _local(latest), "updated_utc": latest}))
     return {k: len(v) for k, v in out.items()}
+
+
+def _flip_key(f: dict) -> str:
+    return f["key"]
+
+
+def _g(copper, digits: int = 4):
+    return None if copper is None else round(copper / 10000, digits)
+
+
+def _item_pages(conn: sqlite3.Connection, names: dict, flips: list, keys: list, now: datetime, per_day: float,
+                since_day: str, hours_days: int) -> tuple[list, list]:
+    """Details and hourly history for every item key on the dashboard (flips and best sellers)."""
+    if not keys:
+        return [], []
+    marks = ",".join("?" * len(keys))
+    since_h = (now - timedelta(days=hours_days)).isoformat()
+    hist = [{"key": k, "time": _local(ts), "floor_gold": _g(mn), "listed": li, "sold": s,
+             "avg_sale_gold": _g(v / s) if s else None}
+            for ts, k, mn, li, s, v in conn.execute(
+                # watch has every hour of the watched items; hourly (only items that sold) fills earlier hours
+                f"SELECT ts, key, min_price, listed, sold_units, sold_value FROM watch "
+                f"WHERE ts >= ? AND key IN ({marks}) "
+                f"UNION ALL SELECT h.ts, h.key, h.min_price, h.listed, h.sold_units, h.sold_value FROM hourly h "
+                f"WHERE h.ts >= ? AND h.key IN ({marks}) "
+                f"AND NOT EXISTS (SELECT 1 FROM watch w WHERE w.ts = h.ts AND w.key = h.key) ORDER BY 2, 1",
+                (since_h, *keys, since_h, *keys))]
+    last = {}
+    for h in hist:
+        last[h["key"]] = h
+    sold = {k: (s, v) for k, s, v in conn.execute(
+        f"SELECT key, SUM(sold_units), SUM(sold_value) FROM daily WHERE day >= ? AND key IN ({marks}) GROUP BY key",
+        (since_day, *keys))}
+    info = {r[0]: r[1:] for r in conn.execute(
+        "SELECT item_id, class, subclass, quality, ilvl, req_level FROM item_info")}
+    qual = dict(conn.execute("SELECT item_id, quality FROM items WHERE quality IS NOT NULL"))
+    tk = _external(conn, "tk")
+    tsm = _external(conn, "tsm")
+    scans = conn.execute("SELECT scan_ts FROM auctionator_scans ORDER BY scan_ts").fetchall()
+    atr: dict[int, list] = {}
+    if scans:
+        for ts, i, p in conn.execute(
+                "SELECT a.scan_ts, a.item_id, a.price FROM auctionator a ORDER BY a.scan_ts"):
+            atr.setdefault(i, []).append([_local(ts), _g(p)])
+    flip_by_key = {f["key"]: f for f in flips}
+    items = []
+    for k in keys:
+        i = int(k.partition(":")[0])
+        c, sc, q, ilvl, req = info.get(i, (None, None, None, None, None))
+        s, v = sold.get(k, (0, 0))
+        t = tk.get(str(i)) if ":" not in k else None
+        m = tsm.get(k) or tsm.get(str(i))
+        f = flip_by_key.get(k)
+        cur = last.get(k)
+        items.append({
+            "key": k, "item_id": i, "item": names.get(i) or f"item {i}", "variant": k.partition(":")[2],
+            "class": c, "subclass": sc, "quality": q or qual.get(i), "ilvl": ilvl, "req_level": req,
+            "floor_gold": cur["floor_gold"] if cur else None, "listed": cur["listed"] if cur else 0,
+            "seen": cur["time"] if cur else None,
+            "sold_per_day": round(s * per_day, 1) if per_day else None,
+            "avg_sale_gold": _g(v / s) if s else None,
+            "tk_sold_per_day": _r1(t, "sold_per_day"), "tk_avg_sale_gold": _g(t["avg_sale"]) if t else None,
+            "tsm_sold_per_day": _r1(m, "sold_per_day"), "tsm_sale_rate": m["sale_rate"] if m else None,
+            "tsm_avg_sale_gold": _g(m["avg_sale"]) if m else None,
+            "flip_rank": f["rank"] if f else None, "flip_profit_gold": f["profit_gold"] if f else None,
+            "auctionator": atr.get(i, [])[-20:],
+        })
+    return items, hist
+
+
+def _r1(row, field):
+    return round(row[field], 1) if row and row.get(field) is not None else None
+
+
+def _external(conn: sqlite3.Connection, source: str) -> dict:
+    day = conn.execute("SELECT MAX(day) FROM external WHERE source = ?", (source,)).fetchone()[0]
+    return {k: {"sold_per_day": s, "sale_rate": r, "avg_sale": a} for k, s, r, a in conn.execute(
+        "SELECT key, sold_per_day, sale_rate, avg_sale FROM external WHERE source = ? AND day = ?", (source, day))}

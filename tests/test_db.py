@@ -43,6 +43,13 @@ class DbTest(unittest.TestCase):
         # One unit in one compared hour: 24 a day.
         self.assertEqual(hist["5"], {"sold_per_day": 24.0, "price": 100, "days": 0.0})
 
+    def test_a_three_hour_gap_counts_as_three_hours_of_sales(self):
+        snap = [listing(1, "5", 100)]
+        db.record(self.conn, 113, T0, snap, None)
+        db.record(self.conn, 113, T0 + timedelta(hours=1), snap, (T0, snap))
+        db.record(self.conn, 113, T0 + timedelta(hours=4), snap, (T0 + timedelta(hours=1), snap))
+        self.assertEqual(db.covered_hours(self.conn, "2026-12-01"), 4.0)
+
     def test_days_follow_local_time(self):
         late = datetime(2026, 12, 19, 23, 30, tzinfo=timezone.utc)   # 00:30 CET on the 20th
         self.assertEqual(db.record(self.conn, 113, late, [listing(1, "5", 100)], None)["day"], "2026-12-20")
@@ -55,6 +62,24 @@ class DbTest(unittest.TestCase):
         counts = export(self.conn, Path(self.tmp.name, "dash"))
         self.assertEqual(counts["snapshots"], 2)
         self.assertEqual(counts["top_sellers"], 1)
+
+    def test_watched_items_get_every_hour_and_export_as_item_history(self):
+        snap1 = [listing(1, "5", 100), listing(2, "5", 110), listing(3, "9", 40, 3)]
+        snap2 = [listing(2, "5", 110), listing(3, "9", 40, 3)]          # listing 1 sold; item 9 didn't sell
+        db.record(self.conn, 113, T0, snap1, None)
+        r = db.record(self.conn, 113, T0 + timedelta(hours=1), snap2, (T0, snap1))
+        self.assertEqual(db.watch_keys(self.conn, T0 + timedelta(hours=1)), {"5"})
+        self.assertEqual(db.save_watch(self.conn, T0 + timedelta(hours=1), r, {"5", "9"}), 2)
+        rows = dict((k, (p, li, s)) for k, p, li, s in self.conn.execute(
+            "SELECT key, min_price, listed, sold_units FROM watch"))
+        self.assertEqual(rows, {"5": (110, 1, 1), "9": (40, 3, 0)})
+        db.save_items(self.conn, {"5": {"name": "Runecloth", "quality": "COMMON"}})
+        folder = Path(self.tmp.name, "dash")
+        counts = export(self.conn, folder)
+        self.assertEqual((counts["items"], counts["item_history"]), (1, 1))
+        import json
+        item = json.loads((folder / "items.json").read_text())[0]
+        self.assertEqual((item["key"], item["item"], item["floor_gold"], item["listed"]), ("5", "Runecloth", 0.011, 1))
 
     def test_snipes_with_history_skip_slow_sellers_and_cap_units(self):
         books = build_books([listing(1, "7", 50, 10), listing(2, "7", 100, 5), listing(3, "8", 50),

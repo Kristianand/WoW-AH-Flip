@@ -34,6 +34,7 @@ SALE_BUCKETS = {"LONG", "VERY_LONG"}
 MAX_GAP = timedelta(hours=3)
 KEEP_HOURLY = timedelta(days=3)
 KEEP_FLIPS = timedelta(days=14)
+KEEP_WATCH = timedelta(days=14)
 KEEP_EXTERNAL = timedelta(days=30)
 
 SCHEMA = """
@@ -90,6 +91,13 @@ CREATE TABLE IF NOT EXISTS item_info (
 CREATE TABLE IF NOT EXISTS item_classes (
     class_id INTEGER NOT NULL, subclass_id INTEGER NOT NULL, class TEXT, subclass TEXT,
     PRIMARY KEY (class_id, subclass_id)
+);
+CREATE TABLE IF NOT EXISTS watch (
+    -- every hour, for each item on the dashboard (recent flips and best sellers): lowest price, quantity listed
+    -- and estimated sales, whether or not it sold, so each item has a full hourly history
+    ts TEXT NOT NULL, key TEXT NOT NULL, item_id INTEGER NOT NULL,
+    min_price INTEGER, listed INTEGER NOT NULL, sold_units INTEGER NOT NULL, sold_value INTEGER NOT NULL,
+    PRIMARY KEY (ts, key)
 );
 CREATE INDEX IF NOT EXISTS hourly_key ON hourly (key, ts);
 CREATE INDEX IF NOT EXISTS daily_key ON daily (key, day);
@@ -187,13 +195,15 @@ def record(conn: sqlite3.Connection, house: int, updated: datetime, listings: li
                  sold_value = sold_value + excluded.sold_value""",
             [(day, key, *r) for key, r in rows.items()])
         prune(conn, updated, day)
-    return {"day": day, "compared": compared, "sold_units": sold_units, "items_sold": len(sold)}
+    return {"day": day, "compared": compared, "sold_units": sold_units, "items_sold": len(sold), "sold": sold,
+            "books": books, "ids": ids}
 
 
 def prune(conn: sqlite3.Connection, now: datetime, today: str) -> None:
     """Keep the database small: hourly rows for 3 days, flips for 14, daily rows only for items that sold."""
     conn.execute("DELETE FROM hourly WHERE ts < ?", ((now - KEEP_HOURLY).isoformat(),))
     conn.execute("DELETE FROM flips WHERE ts < ?", ((now - KEEP_FLIPS).isoformat(),))
+    conn.execute("DELETE FROM watch WHERE ts < ?", ((now - KEEP_WATCH).isoformat(),))
     conn.execute("DELETE FROM daily WHERE day < ? AND sold_units = 0", (today,))
     conn.execute("DELETE FROM external WHERE day < ?", (local(now - KEEP_EXTERNAL).date().isoformat(),))
     # TSM's region figures move slowly and only the latest day is used: keep two days of them.
@@ -275,6 +285,20 @@ def save_items(conn: sqlite3.Connection, info: dict[str, dict]) -> None:
                          [(int(k), v.get("name"), v.get("quality")) for k, v in info.items()])
 
 
+def covered_hours(conn: sqlite3.Connection, since_day: str) -> float:
+    """Hours of sales covered by the compared snapshots since a local day. A snapshot compared with one 3 hours
+    before it covers 3 hours of sales, so missed runs don't inflate the per-day figures."""
+    rows = conn.execute("SELECT ts, compared, day FROM snapshots ORDER BY ts").fetchall()
+    total, prev = 0.0, None
+    for ts, compared, day in rows:
+        t = datetime.fromisoformat(ts)
+        if compared and day >= since_day:
+            gap = (t - prev).total_seconds() / 3600 if prev else 1.0
+            total += min(max(gap, 0.0), MAX_GAP.total_seconds() / 3600)
+        prev = t
+    return round(total, 2)
+
+
 def history(conn: sqlite3.Connection, days: int = 14, now: datetime | None = None) -> dict[str, dict]:
     """Per item key over the last `days` days: {"sold_per_day", "price", "days"}.
 
@@ -284,7 +308,7 @@ def history(conn: sqlite3.Connection, days: int = 14, now: datetime | None = Non
     """
     now = now or datetime.now().astimezone()
     since = local(now - timedelta(days=days)).date().isoformat()
-    hours = conn.execute("SELECT COUNT(*) FROM snapshots WHERE compared = 1 AND day >= ?", (since,)).fetchone()[0]
+    hours = covered_hours(conn, since)
     if not hours:
         return {}
     per_key: dict[str, list[tuple]] = defaultdict(list)
@@ -301,3 +325,28 @@ def history(conn: sqlite3.Connection, days: int = 14, now: datetime | None = Non
         out[key] = {"sold_per_day": sold / covered_days, "price": int(price) if price else None,
                     "days": round(covered_days, 1)}
     return out
+
+
+def watch_keys(conn: sqlite3.Connection, now: datetime, top: int = 100, flip_days: int = 7) -> set[str]:
+    """Items on the dashboard: every flip of the last week and the best sellers of the last 14 days."""
+    keys = {k for (k,) in conn.execute("SELECT DISTINCT key FROM flips WHERE ts >= ?",
+                                         ((now - timedelta(days=flip_days)).isoformat(),))}
+    since = local(now - timedelta(days=14)).date().isoformat()
+    keys |= {k for (k,) in conn.execute(
+        "SELECT key FROM daily WHERE day >= ? GROUP BY key HAVING SUM(sold_units) > 0 "
+        "ORDER BY SUM(sold_value) DESC LIMIT ?", (since, top))}
+    return keys
+
+
+def save_watch(conn: sqlite3.Connection, updated: datetime, result: dict, keys: set[str]) -> int:
+    """Store this hour's price, quantity and sales for the watched items (see watch_keys)."""
+    books, sold, ids = result["books"], result["sold"], result["ids"]
+    rows = []
+    for key in keys:
+        item_id = ids.get(key) or int(key.partition(":")[0])
+        s = sold.get(key, [])
+        rows.append((updated.isoformat(), key, item_id, books[key].floor if key in books else None,
+                     books[key].quantity if key in books else 0, sum(q for _, q in s), sum(p * q for p, q in s)))
+    with conn:
+        conn.executemany("INSERT OR REPLACE INTO watch VALUES (?,?,?,?,?,?,?)", rows)
+    return len(rows)

@@ -183,6 +183,7 @@ def collect(args) -> int:
         db.save_flips(conn, updated, flips, item_names)
         db.save_items(conn, load_cache())
         print(f"stored {len(flips)} flips")
+        print(f"hourly item history: {db.save_watch(conn, updated, result, db.watch_keys(conn, updated))} items")
 
         prev_path.parent.mkdir(parents=True, exist_ok=True)
         keep = ("id", "key", "item_id", "unit_price", "quantity", "time_left")

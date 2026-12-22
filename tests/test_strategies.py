@@ -59,7 +59,7 @@ class StrategiesTest(unittest.TestCase):
         self.assertGreater(row["profit_gold"], 0)
 
     def test_day_trade_skips_items_without_a_steady_gap(self):
-        now = self.fill(3, lambda h: 100)
+        now = self.fill(3, lambda h: 100 if 6 <= h <= 12 else 112 if 18 <= h <= 21 else 105)   # 6% after cut
         self.assertEqual(strategies.day_trade(self.conn, {}, {}, now)["rows"], [])
 
     def test_save_staples_from_a_snapshot(self):

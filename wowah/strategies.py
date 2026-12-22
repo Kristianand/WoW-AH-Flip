@@ -197,9 +197,10 @@ BUY_HOURS = range(6, 13)      # 06:00-12:00 your time: few buyers, prices at the
 SELL_HOURS = range(18, 22)    # 18:00-21:00: raid time, most buyers
 
 
-def day_trade(conn, names, cat, now: datetime, days: int = 7, min_gain: float = 0.05,
+def day_trade(conn, names, cat, now: datetime, days: int = 7, min_gain: float = 0.10,
               margin: float = 0.08, share: float = 0.10) -> dict:
-    """Staples that were cheaper in the morning than in the evening on every recent day: buy in the morning,
+    """Staples that were cheaper in the morning than in the evening by at least 10% after the AH cut on every
+    recent day: buy in the morning,
     list in the evening. Pay at most keeps an 8% margin under the lowest evening price seen; Buy up to is a tenth
     of a day's sales, so your listings don't swamp the evening."""
     ensure(conn)

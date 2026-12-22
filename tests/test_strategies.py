@@ -48,6 +48,20 @@ class StrategiesTest(unittest.TestCase):
         self.assertEqual(r["rows"][0]["item"], "Runecloth")
         self.assertAlmostEqual(r["rows"][0]["days_of_supply"], round(10 / 120, 2))
 
+    def test_day_trade(self):
+        # cheap 06-12, dear 18-21, every day; 50 sold an hour
+        now = self.fill(3, lambda h: 100 if 6 <= h <= 12 else 130 if 18 <= h <= 21 else 110, sold=50)
+        r = strategies.day_trade(self.conn, {5: "Runecloth"}, {}, now)
+        self.assertEqual(r["status"], "early")
+        row = r["rows"][0]
+        self.assertEqual((row["list_at_gold"], row["units"]), (0.013, 120))        # 10% of 1,200 a day
+        self.assertAlmostEqual(row["pay_max_gold"], 0.01)                         # morning price, margin kept
+        self.assertGreater(row["profit_gold"], 0)
+
+    def test_day_trade_skips_items_without_a_steady_gap(self):
+        now = self.fill(3, lambda h: 100)
+        self.assertEqual(strategies.day_trade(self.conn, {}, {}, now)["rows"], [])
+
     def test_save_staples_from_a_snapshot(self):
         from wowah.market import Book
         result = {"books": {"5": Book("5", 5, [(100, 3), (120, 2)])}, "sold": {"5": [(90, 4)]}, "ids": {"5": 5}}

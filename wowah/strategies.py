@@ -193,6 +193,68 @@ def low_supply(conn, names, cat, now: datetime) -> dict:
             "needs_days": 1, "rows": rows[:40]}
 
 
+BUY_HOURS = range(6, 13)      # 06:00-12:00 your time: few buyers, prices at their lowest
+SELL_HOURS = range(18, 22)    # 18:00-21:00: raid time, most buyers
+
+
+def day_trade(conn, names, cat, now: datetime, days: int = 7, min_gain: float = 0.05,
+              margin: float = 0.08, share: float = 0.10) -> dict:
+    """Staples that were cheaper in the morning than in the evening on every recent day: buy in the morning,
+    list in the evening. Pay at most keeps an 8% margin under the lowest evening price seen; Buy up to is a tenth
+    of a day's sales, so your listings don't swamp the evening."""
+    ensure(conn)
+    ids = {i for (i,) in conn.execute("SELECT DISTINCT item_id FROM staple_hours")}
+    since = (now - timedelta(days=days)).isoformat()
+    series = _prices(conn, since)
+    hours = max(1, conn.execute("SELECT COUNT(DISTINCT ts) FROM staple_hours WHERE ts >= ?",
+                                ((now - timedelta(hours=48)).isoformat(),)).fetchone()[0])
+    sold = dict(conn.execute("SELECT item_id, SUM(sold_units) FROM staple_hours WHERE ts >= ? GROUP BY item_id",
+                             ((now - timedelta(hours=48)).isoformat(),)))
+    eve: dict[int, list[int]] = {}
+    for i, ts, u in conn.execute("SELECT item_id, ts, sold_units FROM staple_hours WHERE ts >= ?", (since,)):
+        if local(datetime.fromisoformat(ts)).hour in SELL_HOURS:
+            eve.setdefault(i, []).append(u)
+    latest = conn.execute("SELECT MAX(ts) FROM staple_hours").fetchone()[0]
+    now_price = dict(conn.execute("SELECT item_id, min_price FROM staple_hours WHERE ts = ?", (latest,))) if latest else {}
+    rows, all_days = [], set()
+    for i in ids:
+        by_day: dict[str, dict[int, int]] = {}
+        for t, p in series.get(i, []):
+            lt = local(t)
+            by_day.setdefault(lt.date().isoformat(), {})[lt.hour] = p
+        pairs = []
+        for day, hp in sorted(by_day.items()):
+            am = [hp[h] for h in BUY_HOURS if h in hp]
+            pm = [hp[h] for h in SELL_HOURS if h in hp]
+            if len(am) >= 4 and len(pm) >= 3:
+                pairs.append((day, median(am), median(pm)))
+        if len(pairs) < 2:
+            continue
+        all_days.update(d for d, _, _ in pairs)
+        gains = [pm * (1 - AH_CUT) / am - 1 for _, am, pm in pairs]
+        if min(gains) < min_gain:
+            continue
+        list_at = min(pm for _, _, pm in pairs)
+        pay_max = min(median(am for _, am, _ in pairs), list_at * (1 - AH_CUT) / (1 + margin))
+        per_day = (sold.get(i) or 0) * 24 / hours
+        units = max(1, int(per_day * share))
+        cur = now_price.get(i)
+        rows.append({"item_id": i, "item": names.get(i) or f"item {i}", "class": cat.get(i, (None, None))[0],
+                     "subclass": cat.get(i, (None, None))[1], "pay_max_gold": round(pay_max / 10000, 4),
+                     "list_at_gold": round(list_at / 10000, 4), "units": units,
+                     "cost_gold": round(pay_max * units / 10000, 2),
+                     "profit_gold": round((list_at * (1 - AH_CUT) - pay_max) * units / 10000, 2),
+                     "lowest_now_gold": round(cur / 10000, 4) if cur else None,
+                     "days_held": len(pairs), "min_gain_pct": round(100 * min(gains), 1),
+                     "sold_per_day": round(per_day, 1),
+                     "evening_sold_per_hour": round(median(eve[i]), 1) if eve.get(i) else None})
+    rows.sort(key=lambda r: -r["profit_gold"])
+    n = len(all_days)
+    return {"id": "day_trade", "days": n, "status": _status(n, 2, 7), "needs_days": 7,
+            "data_time": local(datetime.fromisoformat(latest)).strftime("%Y-%m-%d %H:%M") if latest else None,
+            "rows": rows[:30]}
+
+
 def export_rows(conn: sqlite3.Connection, now: datetime, names: dict, cat: dict) -> list[dict]:
     ensure(conn)
     ids = {int(k) for k in staple_keys(conn, now)} | {i for (i,) in conn.execute("SELECT DISTINCT item_id FROM staple_hours")}
@@ -204,4 +266,5 @@ def export_rows(conn: sqlite3.Connection, now: datetime, names: dict, cat: dict)
         "GROUP BY item_id", (week,))}
     return [time_of_day(conn, ids, names, cat, since, sold_per_day),
             weekday(conn, ids, names, cat, since_day, sold_per_day),
-            low_supply(conn, names, cat, now)]
+            low_supply(conn, names, cat, now),
+            day_trade(conn, names, cat, now)]

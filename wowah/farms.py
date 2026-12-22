@@ -87,22 +87,26 @@ def farm_rows(conn: sqlite3.Connection, vendor: dict[int, int] | None = None, re
             else:
                 parts["vendor" if how == "vendor" else "vendor_unverified"] += ev
             it = items.get(i, {})
-            det.append({"item_id": i, "item": it.get("name") or f"item {i}", "quality": it.get("quality"),
-                        "per_kill": cnt, "unit": round(unit), "how": how, "ev": round(ev, 1),
-                        "sold_per_day": round(spd, 1)})
+            det.append({"item_id": i, "item": it.get("name") or f"item {i}",
+                        "per_kill": round(cnt, 3) if cnt >= 0.01 else cnt, "unit": round(unit), "how": how, "ev": round(ev),
+                        "sold_per_day": round(spd)})
         skin, skin_det = 0.0, []
         for k, cnt in m["skin"].items():
             unit, how, spd = value(int(k))
             skin += cnt * unit
             skin_det.append({"item_id": int(k), "item": items.get(int(k), {}).get("name") or k, "per_kill": cnt,
-                             "unit": round(unit), "how": how, "sold_per_day": round(spd, 1)})
+                             "unit": round(unit), "how": how, "sold_per_day": round(spd)})
         total = m["coin"] + sum(parts.values())
-        if total < 1:
+        if total < 20 and m["max_level"] >= 10:   # under 20 copper a kill past level 10: not a farm
             continue
         det.sort(key=lambda d: -d["ev"])
         rows.append({**{k: m[k] for k in ("npc_id", "name", "min_level", "max_level", "elite", "zone", "spawns",
                                            "respawn_s", "coin")},
                      **{k: round(v) for k, v in parts.items()}, "skin": round(skin),
-                     "per_kill": round(total), "drops": det[:8], "skin_items": skin_det[:3]})
+                     "per_kill": round(total), "drops": [d for d in det[:3] if d["ev"] >= 0.5],
+                     "skin_items": skin_det[:1]})
     rows.sort(key=lambda r: -r["per_kill"])
+    for r in rows:                      # shorter names for the vendor sources keep the file small
+        for d in r["drops"] + r["skin_items"]:
+            d["how"] = {"vendor (Classic price, unverified)": "vendor?"}.get(d["how"], d["how"])
     return rows

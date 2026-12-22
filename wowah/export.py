@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import db, strategies
+from . import db, farms, strategies
 from .timezone import local
 
 
@@ -16,6 +16,14 @@ def _strategies(conn, now, names, cat) -> list[dict]:
         return strategies.export_rows(conn, now, names, cat)
     except Exception as err:  # noqa: BLE001
         print(f"strategies: skipped ({err!r})")
+        return []
+
+
+def _farms(conn) -> list[dict]:
+    try:   # never let the farms stop the dashboard files
+        return farms.farm_rows(conn)
+    except Exception as err:  # noqa: BLE001
+        print(f"farms: skipped ({err!r})")
         return []
 
 
@@ -109,7 +117,7 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 100, days: i
 
     out = {"snapshots": snapshots, "flips": flips, "top_sellers": sellers, "item_daily": daily, "checks": checks,
            "items": items, "item_history": item_history, "vendor_flips": vendor,
-           "strategies": _strategies(conn, now, names, cat)}
+           "strategies": _strategies(conn, now, names, cat), "farms": _farms(conn)}
     for name, rows in out.items():
         (folder / f"{name}.json").write_text(json.dumps(rows, separators=(",", ":")))
     (folder / "meta.json").write_text(json.dumps({"updated_local": _local(latest), "updated_utc": latest}))

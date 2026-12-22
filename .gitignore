@@ -6,3 +6,4 @@ state/
 data/wowah.db*
 dashboard/
 .dashup/
+data/vendor_prices.json

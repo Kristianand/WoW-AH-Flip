@@ -49,6 +49,7 @@ jobs:
           mkdir -p data
           if gh release view database >/dev/null 2>&1; then
             gh release download database -p wowah.db.gz -D data --clobber && gunzip -f data/wowah.db.gz || true
+            gh release download database -p vendor_prices.json -D data --clobber || true   # Forever vendor prices
           else
             gh release create database --title "Price database" --latest=false \
               --notes "SQLite price database (wowah.db.gz) and dashboard files, updated hourly by the Collect prices workflow."

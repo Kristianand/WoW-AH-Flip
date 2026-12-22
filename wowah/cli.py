@@ -274,7 +274,7 @@ def export_cmd(args) -> int:
 
 
 def vendor_check(args) -> int:
-    """Blizzard's Forever vendor price for every item on the AH, compared with tk.gg's and with prices checked
+    """Blizzard's Forever vendor price for every item on the AH and every drop of a farmable mob, compared with tk.gg's and with prices checked
     in game. Writes args.out (JSON) and prints a summary."""
     from concurrent.futures import ThreadPoolExecutor
     from .vendor import CONFIRMED
@@ -283,7 +283,9 @@ def vendor_check(args) -> int:
     if not tk:
         print("tk.gg unavailable: no item list")
         return 1
-    ids = sorted(set(tk["items"]) | set(CONFIRMED))
+    from .farms import REF
+    farm_items = set(json.loads(REF.read_text())["items"]) if REF.exists() else set()   # drops of farmable mobs
+    ids = sorted(set(tk["items"]) | set(CONFIRMED) | {int(i) for i in farm_items})
     api = BlizzardApi(region=args.region)
     api.token()
 

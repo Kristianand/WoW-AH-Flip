@@ -118,3 +118,18 @@ The other houses (111/114/117, 119/120/121, 123/124/125) belong to other ruleset
 - `wowah/timezone.py`: local time for reports and days
 - `wowah/cli.py`: the `scan`, `collect` and `export` commands
 - `tests/`: unit tests (`python -m unittest`)
+
+## Gold farms
+
+`data/farm_mobs.json` lists every hostile open-world mob in WoW Forever with its expected drops per kill. It is
+built once by `tools/build_farm_ref.py` from two open databases: drop chances, coin, respawn times and items
+from the [VMaNGOS](https://github.com/brotalnia/database) 1.12 world database, and which mobs exist in Forever
+(levels, zone, spawn points) from [QuestieDB](https://github.com/Questie/QuestieDB)'s Forever NPC table.
+Forever runs Classic Era content, so the 1.12 loot tables apply, but drop chances are the servers' best
+estimates, not Blizzard's numbers.
+
+Every hour `wowah/farms.py` values each drop at the usual Horde AH price after the 5% cut (only for items
+selling at least 2 a day), or at its vendor price when that pays more or the item is soulbound. Vendor prices
+are Forever ones (checked in game, or Blizzard's Forever item data from the vendor check, which also covers
+every farm drop); an item with only a Classic vendor price is shown apart as unverified. The dashboard's Gold
+farms tab turns this into gold per hour from your kills per hour, capped by how many of the mob spawn.

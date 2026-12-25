@@ -117,11 +117,52 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 100, days: i
 
     out = {"snapshots": snapshots, "flips": flips, "top_sellers": sellers, "item_daily": daily, "checks": checks,
            "items": items, "item_history": item_history, "vendor_flips": vendor,
-           "strategies": _strategies(conn, now, names, cat), "farms": _farms(conn)}
+           "strategies": _strategies(conn, now, names, cat), "farms": _farms(conn),
+           "all_items": _all_items(conn, names, now, per_day, since_day)}
     for name, rows in out.items():
         (folder / f"{name}.json").write_text(json.dumps(rows, separators=(",", ":")))
     (folder / "meta.json").write_text(json.dumps({"updated_local": _local(latest), "updated_utc": latest}))
     return {k: len(v) for k, v in out.items()}
+
+
+def _all_items(conn: sqlite3.Connection, names: dict, now: datetime, per_day: float, since_day: str,
+               hours_back: int = 48) -> list[dict]:
+    """One compact row for every item ever seen on the AH, so the dashboard can search them all.
+
+    days:  "MMDD,average lowest price,average listed,sold,average sale" joined by "|" (prices in copper)
+    hours: "MMDDHH,lowest price,listed,sold" joined by "|"; only hours with a sale
+    An item with random-stat versions is one row: its cheapest version, with quantities added up.
+    """
+    def copper(x):
+        return "" if x is None else str(round(x))
+    days: dict[int, list] = {}
+    sold: dict[int, list] = {}
+    for day, i, mn, li, s, v in conn.execute(
+            "SELECT day, item_id, MIN(sum_min * 1.0 / snapshots), SUM(sum_listed * 1.0 / snapshots), "
+            "SUM(sold_units), SUM(sold_value) FROM daily WHERE day >= ? AND snapshots > 0 "
+            "GROUP BY item_id, day ORDER BY item_id, day", (since_day,)):
+        days.setdefault(i, []).append(f"{day[5:7]}{day[8:]},{copper(mn)},{round(li)},{s},{copper(v / s if s else None)}")
+        t = sold.setdefault(i, [0, 0])
+        t[0] += s
+        t[1] += v
+    hours: dict[int, list] = {}
+    for ts, i, mn, li, s in conn.execute(
+            "SELECT ts, item_id, MIN(min_price), SUM(listed), SUM(sold_units) FROM hourly "
+            "WHERE ts >= ? GROUP BY item_id, ts ORDER BY item_id, ts", ((now - timedelta(hours=hours_back)).isoformat(),)):
+        t = _local(ts)
+        hours.setdefault(i, []).append(f"{t[5:7]}{t[8:10]}{t[11:13]},{copper(mn)},{li},{s}")
+    info = {r[0]: r[1:] for r in conn.execute(
+        "SELECT item_id, class, subclass, quality, ilvl, req_level FROM item_info")}
+    variants = {r[0] for r in conn.execute("SELECT DISTINCT item_id FROM daily WHERE instr(key, ':') > 0")}
+    rows = []
+    for i, d in days.items():
+        c, sc, q, ilvl, req = info.get(i, (None,) * 5)
+        s, v = sold[i]
+        rows.append({"item_id": i, "item": names.get(i) or f"item {i}", "class": c, "subclass": sc, "quality": q,
+                     "ilvl": ilvl, "req_level": req, "variants": int(i in variants),
+                     "sold_per_day": round(s * per_day, 1), "avg_sale": round(v / s) if s else None,
+                     "days": "|".join(d), "hours": "|".join(hours.get(i, []))})
+    return rows
 
 
 def _flip_key(f: dict) -> str:

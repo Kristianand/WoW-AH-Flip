@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -76,8 +77,11 @@ class DbTest(unittest.TestCase):
         db.save_items(self.conn, {"5": {"name": "Runecloth", "quality": "COMMON"}})
         folder = Path(self.tmp.name, "dash")
         counts = export(self.conn, folder)
+        everything = json.loads((folder / "all_items.json").read_text())   # one row per item, for the search
+        ids = [r[0] for r in self.conn.execute("SELECT DISTINCT item_id FROM daily ORDER BY item_id")]
+        self.assertEqual([r["item_id"] for r in everything], ids)
+        self.assertTrue(all(len(d.split(",")) == 5 for r in everything for d in r["days"].split("|")))
         self.assertEqual((counts["items"], counts["item_history"]), (1, 1))
-        import json
         item = json.loads((folder / "items.json").read_text())[0]
         self.assertEqual((item["key"], item["item"], item["floor_gold"], item["listed"]), ("5", "Runecloth", 0.011, 1))
 

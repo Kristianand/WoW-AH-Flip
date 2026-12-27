@@ -4,13 +4,13 @@ name: Collect prices
 # minute that moves (:02 at first, :14 since 23 Dec 2026).
 #
 # What starts this run, so no hour is missed:
-#   1. an outside scheduler (cron-job.org) calls GitHub's API at :04 every hour (workflow_dispatch);
+#   1. an outside scheduler (cron-job.org) calls GitHub's API at :17 every hour (workflow_dispatch);
 #   2. GitHub's own schedule at :07, which GitHub often delays or drops;
 #   3. the claude.ai task, which starts a run if the newest stored snapshot is more than 90 minutes old.
 # A run stores the newest snapshot Blizzard has, and stops after the check if that is already stored. It never
 # waits for Blizzard: waiting is billed (12 minutes a run when Blizzard moved to :14). Each snapshot stays up
 # until the next one, so a run once an hour still gets every one of them. An hour that is still missed is filled later from tk.gg's 24-hour
-# figures (db.fill_gaps). Each run is billed one minute of the 2,000 free a month, so the schedule stays at
+# figures (db.fill_gaps). The repo is public, so runs are free; if it goes private again, each is billed one minute of 2,000 a month, at
 # one GitHub run an hour.
 on:
   schedule:

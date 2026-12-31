@@ -27,4 +27,4 @@ jobs:
           BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
         run: python -m wowah vendor-check --out vendor_prices.json
       - name: Upload
-        run: gh release upload database vendor_prices.json --clobber
+        run: bash tools/db_store.sh files vendor_prices.json

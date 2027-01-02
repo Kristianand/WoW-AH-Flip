@@ -27,12 +27,22 @@ def _farms(conn) -> list[dict]:
         return []
 
 
+def _guides(conn, books) -> list[dict]:
+    try:
+        from .guides import guide_rows
+        # One text field per profession: the dashboard reads rows of plain values.
+        return [{"prof": r["prof"], "data": json.dumps(r, separators=(",", ":"))} for r in guide_rows(conn, books)]
+    except Exception as err:  # noqa: BLE001 - the guides must never stop the export
+        print(f"profession guides: skipped ({err!r})")
+        return []
+
+
 def _local(ts: str) -> str:
     return local(datetime.fromisoformat(ts)).strftime("%Y-%m-%d %H:%M")
 
 
 def export(conn: sqlite3.Connection, folder: Path, top_items: int = 100, days: int = 14,
-           hours_days: int = 7) -> dict[str, int]:
+           hours_days: int = 7, books: dict | None = None) -> dict[str, int]:
     folder.mkdir(parents=True, exist_ok=True)
     names = dict(conn.execute("SELECT item_id, name FROM items"))
     cat = {i: (c, sc) for i, c, sc in conn.execute("SELECT item_id, class, subclass FROM item_info")}
@@ -118,7 +128,7 @@ def export(conn: sqlite3.Connection, folder: Path, top_items: int = 100, days: i
     out = {"snapshots": snapshots, "flips": flips, "top_sellers": sellers, "item_daily": daily, "checks": checks,
            "items": items, "item_history": item_history, "vendor_flips": vendor,
            "strategies": _strategies(conn, now, names, cat), "farms": _farms(conn),
-           "all_items": _all_items(conn, names, now, per_day, since_day)}
+           "all_items": _all_items(conn, names, now, per_day, since_day), "guides": _guides(conn, books)}
     for name, rows in out.items():
         (folder / f"{name}.json").write_text(json.dumps(rows, separators=(",", ":")))
     (folder / "meta.json").write_text(json.dumps({"updated_local": _local(latest), "updated_utc": latest}))

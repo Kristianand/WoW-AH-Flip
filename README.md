@@ -76,6 +76,8 @@ Everything goes into an SQLite database, `wowah.db.gz`, kept as an asset of the 
 
 **Strategies** (`wowah/strategies.py`, the dashboard's Strategies tab): from `staple_hours` and `daily`, the cheapest and dearest hour of the day per staple (from 2 full days of data, reliable from 7), the cheapest and dearest weekday (from 14 days, reliable from 28) and staples with under half a day of sales listed.
 
+**Profession guides** (`wowah/guides.py`, the dashboard's Profession guides tab): the cheapest 1-300 route for Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking and Tailoring, worked out every hour from the live listings. `data/professions.json` holds every recipe's skill levels, reagents and source; `tools/build_professions_ref.py` builds it and lists where it comes from. That file contains data from [SkillUp Forever](https://github.com/cjber/skillup-forever) by cjber and is under GPL-3.0-or-later.
+
 **Vendor prices** come only from Blizzard's WoW Forever item data (`static-forever-eu`) or from prices checked in game (`wowah/vendor.py`). auctionhouse.tk.gg's vendor prices are Classic values and are wrong for some Forever items. The **Check vendor prices** workflow (run by hand) compares all of them and uploads `vendor_prices.json` to the database release.
 
 Days and report times are in Central European Time (set `WOWAH_TZ` to change). Each run also uploads the dashboard files (`dashboard.zip`) to the same release.

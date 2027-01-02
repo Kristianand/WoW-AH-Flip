@@ -162,7 +162,7 @@ def collect(args) -> int:
     conn = db.connect(args.db)
     listings, updated = fetch_new_snapshot(api, args, conn)
     print(f"house {args.house}: {len(listings)} listings, Blizzard data from {stamp(updated)}")
-    changed = False
+    changed, books = False, None
     if db.has_snapshot(conn, updated):
         print("no new data since the last run")
     else:
@@ -264,7 +264,7 @@ def collect(args) -> int:
             "ORDER BY SUM(sold_value) DESC LIMIT 60")}
         names(api, top)
         db.save_items(conn, load_cache())
-        print(f"exported {export(conn, Path(args.export))} to {args.export}")
+        print(f"exported {export(conn, Path(args.export), books=books)} to {args.export}")
     return 0
 
 
